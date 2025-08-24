@@ -94,14 +94,17 @@ class InputToCSVTransformer:
             return 'SOCIAL'  # Default
 
     def map_bu_allocation(self, bu_allocation):
-        """Map BU allocation to standard format."""
-        bu_str = str(bu_allocation).upper().strip()
-        if 'SUPPLY' in bu_str:
-            return 'SUPPLY TEAM'
-        elif 'OPEN' in bu_str:
+        """Map BU allocation, using actual values or fallback for missing/invalid data."""
+        # Handle missing or NaN values
+        if pd.isna(bu_allocation) or bu_allocation == '' or str(bu_allocation).strip() == '':
+            self.logger.warning("Empty or missing BU Allocation value, using fallback: 'OPEN ALLOCATION'")
             return 'OPEN ALLOCATION'
-        else:
-            return 'OPEN ALLOCATION'  # Default
+        
+        # Use the actual value from the column, cleaned up
+        bu_str = str(bu_allocation).strip()
+        
+        # Only apply minimal cleaning - preserve the original value structure
+        return bu_str
 
     def map_supply_value(self, supply_str):
         """Map supply value, handling special cases like '20 notif a month'."""
@@ -115,75 +118,11 @@ class InputToCSVTransformer:
             except:
                 return 1  # Default
 
-    # def transform_input_to_csv_format(self):
-    #     """Transform input data format to CSV format based on calendar mapping."""
-    #     self.logger.info(f"Transforming input data to CSV format using calendar mapping")
-        
-    #     try:
-    #         # Load calendar first
-    #         self.load_calendar()
-            
-    #         # Read the input CSV
-    #         df = pd.read_csv(self.input_file)
-            
-    #         # Clean column names
-    #         df.columns = df.columns.str.strip()
-            
-    #         self.logger.info(f"Available columns: {list(df.columns)}")
-    #         self.logger.info(f"Processing {len(df)} rows of input data")
+    def map_allocation_value(self, allocation_str):
+        """Map allocation value using the same logic as supply value."""
+        # Use the same logic as supply value mapping
+        return self.map_supply_value(allocation_str)
 
-    #         # Create list to store all transformed data
-    #         transformed_data = []
-            
-    #         # Get unique dates from calendar
-    #         unique_dates = self.calendar_df['date'].unique()
-            
-    #         # Process each row in input data for each date in calendar
-    #         for _, row in df.iterrows():
-    #             try:
-    #                 # Clean and transform the data
-    #                 property_name = str(row['Name']).upper()
-    #                 rate = self.clean_rate_value(row['Rate'])
-    #                 page_type = self.map_to_page_type(row['Name'], row.get('Page Mapping', ''))
-    #                 supply = self.map_supply_value(row.get('No of slots per day', 1))
-    #                 bu_allocation = self.map_bu_allocation(row.get('BU Allocation', 'Open Allocation'))
-                    
-    #                 # Create entry for each date in calendar
-    #                 for date_obj in unique_dates:
-    #                     date_str = date_obj.strftime('%Y-%m-%d')
-    #                     event = self.get_event_for_date(date_str)
-                        
-    #                     transformed_row = {
-    #                         'date': date_str,
-    #                         'property': property_name,
-    #                         'price_type': 'CPD',  # All entries are CPD based on the pattern
-    #                         'rate': rate,
-    #                         'page': page_type,
-    #                         'supply': supply,
-    #                         'allocation': 1,  # Standard allocation
-    #                         'bu': bu_allocation,
-    #                         'event': event,  # Event from calendar
-    #                         'impressions': 1  # Standard impressions
-    #                     }
-                        
-    #                     transformed_data.append(transformed_row)
-                        
-    #             except Exception as e:
-    #                 self.logger.error(f"Error processing row {row.name}: {str(e)}")
-    #                 continue
-            
-    #         # Create DataFrame from transformed data
-    #         result_df = pd.DataFrame(transformed_data)
-            
-    #         if len(result_df) == 0:
-    #             raise ValueError("No data was successfully transformed")
-            
-    #         self.logger.info(f"Successfully transformed to {len(result_df)} rows")
-    #         return result_df
-            
-    #     except Exception as e:
-    #         self.logger.error(f"Error transforming data: {str(e)}")
-    #         raise
     def transform_input_to_csv_format(self):
         """Transform input data format to CSV format based on calendar mapping."""
         self.logger.info(f"Transforming input data to CSV format using calendar mapping")
@@ -201,11 +140,11 @@ class InputToCSVTransformer:
             self.logger.info(f"Available columns: {list(df.columns)}")
             self.logger.info(f"Processing {len(df)} rows of input data")
 
-            # Column validation
-            expected_cols = ['Name', 'Rate', 'No of slots per day', 'BU Allocation', 'Page Mapping']  # <--- new
-            missing_cols = [col for col in expected_cols if col not in df.columns]                   # <--- new
-            if missing_cols:                                                                          # <--- new
-                raise ValueError(f"Missing columns in input file: {missing_cols}")                    # <--- new
+            # Column validation - updated to include allocation column
+            expected_cols = ['Name', 'Rate', 'No of slots per day', 'BU Allocation', 'Page Mapping']
+            missing_cols = [col for col in expected_cols if col not in df.columns]
+            if missing_cols:
+                raise ValueError(f"Missing columns in input file: {missing_cols}")
 
             # Create list to store all transformed data
             transformed_data = []
@@ -221,6 +160,15 @@ class InputToCSVTransformer:
                     rate = self.clean_rate_value(row['Rate'])
                     page_type = self.map_to_page_type(row['Name'], row.get('Page Mapping', ''))
                     supply = self.map_supply_value(row.get('No of slots per day', 1))
+                    
+                    # Use allocation value with same logic as supply
+                    # If there's a specific allocation column, use it; otherwise use supply value
+                    if 'Allocation' in row and pd.notna(row['Allocation']):
+                        allocation = self.map_allocation_value(row['Allocation'])
+                    else:
+                        # Use the same value as supply if no specific allocation is provided
+                        allocation = supply
+                    
                     bu_allocation = self.map_bu_allocation(row.get('BU Allocation', 'Open Allocation'))
 
                     # Create entry for each date in calendar
@@ -235,7 +183,7 @@ class InputToCSVTransformer:
                             'rate': rate,
                             'page': page_type,
                             'supply': supply,
-                            'allocation': 1,
+                            'allocation': allocation,  # Now uses dynamic allocation instead of hardcoded 1
                             'bu': bu_allocation,
                             'event': event,
                             'impressions': 1
@@ -254,15 +202,17 @@ class InputToCSVTransformer:
                 raise ValueError("No data was successfully transformed")
 
             # Output sanity checks
-            if (result_df['rate'] <= 0).any():                                                         # <--- new
-                self.logger.warning("Some rates in the output are zero or negative.")                  # <--- new
-            if (result_df['supply'] <= 0).any():                                                       # <--- new
-                self.logger.warning("Some supply values in the output are zero or negative.")          # <--- new
+            if (result_df['rate'] <= 0).any():
+                self.logger.warning("Some rates in the output are zero or negative.")
+            if (result_df['supply'] <= 0).any():
+                self.logger.warning("Some supply values in the output are zero or negative.")
+            if (result_df['allocation'] <= 0).any():  # Added allocation check
+                self.logger.warning("Some allocation values in the output are zero or negative.")
 
             # Duplicate row detection
-            duplicate_rows = result_df.duplicated(subset=['date', 'property', 'event'])                # <--- new
-            if duplicate_rows.any():                                                                   # <--- new
-                self.logger.warning(f"{duplicate_rows.sum()} duplicate rows found in the output.")     # <--- new
+            duplicate_rows = result_df.duplicated(subset=['date', 'property', 'event'])
+            if duplicate_rows.any():
+                self.logger.warning(f"{duplicate_rows.sum()} duplicate rows found in the output.")
 
             self.logger.info(f"Successfully transformed to {len(result_df)} rows")
             return result_df
@@ -270,7 +220,6 @@ class InputToCSVTransformer:
         except Exception as e:
             self.logger.error(f"Error transforming data: {str(e)}")
             raise
-
 
     def generate_verification_info(self, result_df):
         """Generate verification information."""
@@ -318,50 +267,6 @@ class InputToCSVTransformer:
         except Exception as e:
             self.logger.error(f"Error generating verification info: {str(e)}")
             return "Error generating verification information."
-
-# def transform_input_data_to_csv(input_file, calendar_file):
-#     """
-#     Transform input data format to CSV format based on calendar mapping.
-
-#     Args:
-#         input_file (str): Path to the input CSV file
-#         calendar_file (str): Path to the calendar CSV file with date and event columns
-
-#     Returns:
-#         tuple: A tuple containing the generated DataFrame and CSV filename
-#     """
-#     # Create logger
-#     logger = logging.getLogger("InputToCSVTransformer")
-
-#     # Initialize transformer
-#     transformer = InputToCSVTransformer(input_file=input_file, calendar_file=calendar_file, logger=logger)
-
-#     # Create output directory
-#     os.makedirs('output', exist_ok=True)
-
-#     # Transform the data
-#     result_df = transformer.transform_input_to_csv_format()
-
-#     if result_df is None or len(result_df) == 0:
-#         raise ValueError("Failed to transform data")
-
-#     # Generate filename based on date range
-#     min_date = pd.to_datetime(result_df['date']).min()
-#     max_date = pd.to_datetime(result_df['date']).max()
-    
-#     if min_date.month == max_date.month and min_date.year == max_date.year:
-#         # Single month
-#         csv_filename = r"C:\voiro\impstad\data\output\fixed_property.csv"
-#         os.makedirs(csv_filename, exist_ok=True) #edit
-
-#     else:
-#         # Multiple months
-#         csv_filename = r"C:\voiro\impstad\data\output\fixed_property.csv"
-
-#     # Save CSV
-#     result_df.to_csv(csv_filename, index=False)
-
-#     return result_df, csv_filename
 
 def transform_input_data_to_csv(input_file, calendar_file):
     """
