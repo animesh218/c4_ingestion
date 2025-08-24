@@ -494,31 +494,6 @@ class ImprovedCSVProcessor:
         
         return date_columns
     
-    def calculate_dynamic_supply_per_date(self, allocation_dict):
-        """Calculate dynamic supply as sum of allocations per property per date."""
-        supply_per_property_date = {}
-        
-        for event in allocation_dict:
-            supply_per_property_date[event] = {}
-            for property_name in allocation_dict[event]:
-                supply_per_property_date[event][property_name] = {}
-                
-                # Get all unique dates for this property
-                all_dates = set()
-                for bu in allocation_dict[event][property_name]:
-                    all_dates.update(allocation_dict[event][property_name][bu].keys())
-                
-                # For each date, sum all BU allocations
-                for date in all_dates:
-                    total_allocation = 0
-                    for bu_name in allocation_dict[event][property_name]:
-                        bu_allocation = allocation_dict[event][property_name][bu_name].get(date, 0)
-                        total_allocation += bu_allocation
-                    
-                    supply_per_property_date[event][property_name][date] = total_allocation
-        
-        return supply_per_property_date
-    
     def validate_allocation_totals(self, property_sections):
         """Validate that allocation totals match the Total row for each property and date."""
         validation_errors = []
@@ -628,6 +603,62 @@ class ImprovedCSVProcessor:
             for error in validation_errors:
                 print(f"   {error}")
             print("\n⚠️  Please fix data issues before proceeding")
+        
+        return validation_passed, validation_errors
+    
+    def validate_supply_slots(self, allocation_dict):
+        """Validate that supply slots match the sum of BU allocations for CPD properties."""
+        validation_errors = []
+        validation_passed = True
+        
+        print("\n=== SUPPLY SLOTS VALIDATION ===")
+        
+        for event in allocation_dict:
+            for property_name in allocation_dict[event]:
+                # Only validate CPD properties
+                if not self.rate_parser.is_cpd_pricing(event, property_name):
+                    continue
+                
+                supply_slots = self.get_slots_for_property(event, property_name)
+                if supply_slots is None:
+                    error_msg = f"❌ {event} - {property_name}: No supply slots defined"
+                    print(error_msg)
+                    validation_errors.append(error_msg)
+                    validation_passed = False
+                    continue
+                
+                # Get all dates for this property
+                all_dates = set()
+                for bu in allocation_dict[event][property_name]:
+                    all_dates.update(allocation_dict[event][property_name][bu].keys())
+                
+                for date in sorted(all_dates):
+                    # Calculate sum of BU allocations for this date
+                    total_bu_allocation = 0
+                    bu_count = 0
+                    
+                    for bu_name in allocation_dict[event][property_name]:
+                        bu_allocation = allocation_dict[event][property_name][bu_name].get(date, 0)
+                        if bu_allocation > 0:
+                            total_bu_allocation += bu_allocation
+                            bu_count += 1
+                    
+                    # Compare with supply slots
+                    if abs(total_bu_allocation - supply_slots) > 0.001:
+                        error_msg = f"❌ {event} - {property_name} - {date}: Supply slots {supply_slots}, BU sum {total_bu_allocation} (from {bu_count} BUs)"
+                        print(error_msg)
+                        validation_errors.append(error_msg)
+                        validation_passed = False
+                    else:
+                        print(f"✅ {event} - {property_name} - {date}: Supply {supply_slots} = BU sum {total_bu_allocation} (from {bu_count} BUs)")
+        
+        print(f"\n=== SUPPLY VALIDATION SUMMARY ===")
+        if validation_passed:
+            print("✅ ALL SUPPLY VALIDATIONS PASSED")
+        else:
+            print(f"❌ SUPPLY VALIDATION FAILED - {len(validation_errors)} errors found:")
+            for error in validation_errors:
+                print(f"   {error}")
         
         return validation_passed, validation_errors
     
@@ -743,6 +774,22 @@ class ImprovedCSVProcessor:
                 bu_count = len(allocation_dict[event][prop])
                 print(f"    Property: {prop} - {bu_count} BUs")
         
+        # STEP 3: Validate supply slots for CPD properties
+        print("\n" + "="*60)
+        print("STEP 3: VALIDATING SUPPLY SLOTS FOR CPD PROPERTIES")
+        print("="*60)
+        
+        supply_validation_passed, supply_errors = self.validate_supply_slots(allocation_dict)
+        
+        if not supply_validation_passed:
+            print(f"\n⚠️  WARNING: Supply slot validation failed with {len(supply_errors)} errors")
+            print("Supply slot mismatches found:")
+            for i, error in enumerate(supply_errors[:5], 1):  # Show first 5 errors
+                print(f"{i}. {error}")
+            if len(supply_errors) > 5:
+                print(f"... and {len(supply_errors) - 5} more errors")
+            print("\n⚠️  Continuing with processing, but please review rate card data")
+        
         return allocation_dict
     
     def get_impressions_from_plan(self, date, property_name):
@@ -768,28 +815,22 @@ class ImprovedCSVProcessor:
         rate = self.rate_parser.get_rate(event_context, property_name)
         return rate
     
-    def get_dynamic_supply_for_property_date(self, supply_dict, event, property_name, date):
-        """Get the dynamic supply (sum of allocations) for a specific property and date."""
-        try:
-            return supply_dict[event][property_name][date]
-        except KeyError:
-            return 0
+    def get_slots_for_property(self, event_context, property_name):
+        if not self.rate_parser.is_cpd_pricing(event_context, property_name):
+            return None
+        
+        slots = self.rate_parser.get_slots(event_context, property_name)
+        return slots
     
-    def calculate_per_slot_metrics_dynamic(self, total_impressions, dynamic_supply, rate_per_1000, allocation):
-        """Calculate metrics using dynamic supply instead of fixed slots."""
-        if dynamic_supply <= 0:
+    def calculate_per_slot_metrics(self, total_impressions, supply_slots, rate_per_1000, allocation):
+        if supply_slots <= 0:
             return 0, 0
             
-        # Calculate impressions per allocation unit
-        impressions_per_unit = total_impressions // dynamic_supply
+        impressions_per_slot = total_impressions // supply_slots
+        total_allocated_impressions = impressions_per_slot
+        total_rate = int(total_allocated_impressions * rate_per_1000 / 1000)
         
-        # Calculate allocated impressions based on BU allocation
-        allocated_impressions = int(impressions_per_unit * allocation)
-        
-        # Calculate rate based on allocated impressions
-        allocated_rate = int(allocated_impressions * rate_per_1000 / 1000)
-        
-        return allocated_impressions, allocated_rate
+        return total_allocated_impressions, total_rate
     
     def generate_output(self):
         allocation_dict = self.extract_allocation_data()
@@ -797,22 +838,6 @@ class ImprovedCSVProcessor:
         if not allocation_dict:
             print("No allocation data found!")
             return
-        
-        print("\n" + "="*60)
-        print("STEP 3: CALCULATING DYNAMIC SUPPLY")
-        print("="*60)
-        
-        # Calculate dynamic supply per property per date
-        supply_dict = self.calculate_dynamic_supply_per_date(allocation_dict)
-        
-        print("Dynamic Supply Summary:")
-        for event in supply_dict:
-            print(f"  Event: {event}")
-            for property_name in supply_dict[event]:
-                print(f"    Property: {property_name}")
-                for date in sorted(supply_dict[event][property_name].keys()):
-                    supply = supply_dict[event][property_name][date]
-                    print(f"      Date {date}: Supply = {supply}")
         
         print("\n" + "="*60)
         print("STEP 4: GENERATING OUTPUT FOR CPD PROPERTIES")
@@ -834,12 +859,13 @@ class ImprovedCSVProcessor:
                     all_dates.update(allocation_dict[event][property_name][bu].keys())
                 
                 rate_per_1000 = self.get_rate_for_property(event, property_name)
+                supply_slots = self.get_slots_for_property(event, property_name)
                 
-                if rate_per_1000 is None:
-                    print(f"  Warning: Missing rate for {property_name}")
+                if rate_per_1000 is None or supply_slots is None:
+                    print(f"  Warning: Missing rate ({rate_per_1000}) or slots ({supply_slots}) for {property_name}")
                     continue
                 
-                print(f"  Rate: {rate_per_1000}")
+                print(f"  Rate: {rate_per_1000}, Supply Slots: {supply_slots}")
                 
                 for date in sorted(all_dates):
                     total_impressions = self.get_impressions_from_plan(date, property_name)
@@ -848,21 +874,12 @@ class ImprovedCSVProcessor:
                         print(f"  Warning: No impressions found for {property_name} on {date}")
                         continue
                     
-                    # Get dynamic supply for this property and date
-                    dynamic_supply = self.get_dynamic_supply_for_property_date(supply_dict, event, property_name, date)
-                    
-                    if dynamic_supply <= 0:
-                        print(f"  Warning: No supply calculated for {property_name} on {date}")
-                        continue
-                    
-                    print(f"  Date {date}: Total Impressions = {total_impressions:,}, Dynamic Supply = {dynamic_supply}")
-                    
                     for bu_name in allocation_dict[event][property_name]:
                         bu_allocation = allocation_dict[event][property_name][bu_name].get(date, 0)
                         
                         if bu_allocation > 0:
-                            bu_impressions, bu_rate = self.calculate_per_slot_metrics_dynamic(
-                                total_impressions, dynamic_supply, rate_per_1000, bu_allocation
+                            bu_impressions, bu_rate = self.calculate_per_slot_metrics(
+                                total_impressions, supply_slots, rate_per_1000, bu_allocation
                             )
                             
                             formatted_date = datetime.strptime(date, '%Y-%m-%d').strftime('%d-%m-%Y')
@@ -873,7 +890,7 @@ class ImprovedCSVProcessor:
                                 'property': property_name,
                                 'bu': bu_name,
                                 'allocation': int(bu_allocation),
-                                'supply': int(dynamic_supply),  # Now using dynamic supply
+                                'supply': supply_slots,
                                 'price_type': 'CPD',
                                 'page': 'OFFER',
                                 'impressions': bu_impressions,
@@ -881,8 +898,6 @@ class ImprovedCSVProcessor:
                             }
                             
                             self.output_data.append(output_row)
-                            
-                            print(f"    BU {bu_name}: Allocation={bu_allocation}, Impressions={bu_impressions:,}, Rate={bu_rate}")
         
         if not cpd_properties_found:
             print("⚠️  No CPD properties found in rate card")
@@ -903,28 +918,18 @@ class ImprovedCSVProcessor:
         print(f"Output saved to {output_file}")
         print(f"Total rows: {len(df)}")
         
-        # Print sample of output for verification
-        print(f"\nSample output:")
-        print(df.head().to_string(index=False))
-        
-        # Print supply summary
-        print(f"\nSupply Summary by Property-Date:")
-        supply_summary = df.groupby(['property', 'date'])['supply'].first().reset_index()
-        for _, row in supply_summary.iterrows():
-            print(f"  {row['property']} - {row['date']}: Supply = {row['supply']}")
-        
         return True
 
 
 def main():
-    print("Starting improved CSV processing with DYNAMIC SUPPLY calculation...")
+    print("Starting improved CSV processing with enhanced allocation detection...")
     processor = ImprovedCSVProcessor()
     
     allocation_file = r"C:\voiro-f\impstad\data\extract_data\formatted\allocation.csv"
     imps_plan_file = r"C:\voiro-f\impstad\data\extract_data\formatted\hpmpwp.csv"
     rate_card_file = r"C:\voiro-f\impstad\data\extract_data\formatted\ratecard.csv"
     calendar_file = r"C:\voiro-f\impstad\data\extract_data\formatted\calendar.csv"
-    output_file = r"C:\voiro-f\impstad\data\output\hpmpwp-cpd-dynamic-supply.csv"
+    output_file = r"C:\voiro-f\impstad\data\output\hpmpwp-cpd.csv"
     
     try:
         if not processor.load_data(allocation_file, imps_plan_file, rate_card_file, calendar_file):
@@ -933,7 +938,7 @@ def main():
         
         processor.generate_output()
         processor.save_output(output_file)
-        print("✅ Processing completed successfully with DYNAMIC SUPPLY!")
+        print("✅ Processing completed successfully!")
         
     except FileNotFoundError as e:
         print(f"\n❌ PROCESSING FAILED: {str(e)}")
