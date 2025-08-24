@@ -35,7 +35,6 @@ except ImportError as e:
 class DataPipelineController:
     """Controls the execution of the entire data processing pipeline"""
 
-    # MODIFIED: __init__ now accepts URLs as arguments
     def __init__(self, sheet_url=None, master_data_url=None):
         self.base_path = r"C:\voiro-f\impstad\data"
         self.input_path = os.path.join(self.base_path, "extract_data", "formatted")
@@ -46,7 +45,6 @@ class DataPipelineController:
         os.makedirs(self.output_path, exist_ok=True)
         os.makedirs(self.processed_path, exist_ok=True)
        
-        # MODIFIED: Store URLs from arguments, with fallbacks to the original hardcoded values
         self.sheet_url = sheet_url or ""
         self.master_data_url = master_data_url or "https://docs.google.com/spreadsheets/d/14JDO56zkEqtmr2WsaEYuQQfztq8jgMWcGZR9Hkqzci0/edit?gid=0#gid=0"
 
@@ -54,7 +52,7 @@ class DataPipelineController:
         self.execution_log = []
         self.start_time = datetime.now()
 
-        # Define available processing steps - MODIFIED: Added hp_targeting and fixed_property
+        # Define available processing steps
         self.AVAILABLE_PROCESSING_STEPS = {
             'pla': ('PLA Processing', self.run_plasdb_processing),
             'beauty': ('Beauty Processing', self.run_beauty_processing),
@@ -63,6 +61,12 @@ class DataPipelineController:
             'hp_targeting': ('HP Targeting Processing', self.run_hp_targeting_processing),
             'hpmpwp_cpd': ('HPMPWP CPD Processing', self.run_hpmpwp_cpd_processing),
             'hpmpwp_cpm': ('HPMPWP CPM Processing', self.run_hpmpwp_cpm_processing)
+        }
+
+        # Define critical steps that must succeed for final processing
+        self.CRITICAL_STEPS = {
+            'beauty': 'Beauty Processing',
+            'hpmpwp_cpd': 'HPMPWP CPD Processing'
         }
 
         # These steps always run regardless of selection
@@ -106,13 +110,36 @@ class DataPipelineController:
         self.log_step("Dependency Check", "SUCCESS", "All required directories found")
         return True
 
+    def check_critical_outputs(self, selected_steps):
+        """Check if critical output files exist based on selected steps"""
+        missing_critical_outputs = []
+        
+        if 'beauty' in selected_steps:
+            # Check for beauty output files (adjust paths as needed)
+            beauty_output = os.path.join(self.output_path, "beauty.csv")
+            if not os.path.exists(beauty_output):
+                missing_critical_outputs.append(f"Beauty output: {beauty_output}")
+        
+        if 'hpmpwp_cpd' in selected_steps:
+            # Check for HPMPWP CPD output files
+            hpmpwp_output = os.path.join(self.output_path, "hpmpwp-cpd.csv")
+            if not os.path.exists(hpmpwp_output):
+                missing_critical_outputs.append(f"HPMPWP CPD output: {hpmpwp_output}")
+        
+        return missing_critical_outputs
+
+    def validate_step_success(self, step_name):
+        """Check if a step completed successfully by looking at the execution log"""
+        for log_entry in reversed(self.execution_log):
+            if log_entry['step'] == step_name:
+                return log_entry['status'] == 'SUCCESS'
+        return False
+
     def run_extract_data(self):
         """Step 1: Extract data from Google Sheets, clean, and validate CSV files."""
         self.log_step("Extract Data", "RUNNING", "Fetching data from Google Sheets and cleaning files...")
         try:
-            # MODIFIED: Use the URLs passed during initialization
             sheet_urls = [self.sheet_url, self.master_data_url]
-            # Filter out any None or empty string URLs
             sheet_urls = [url for url in sheet_urls if url]
 
             sheets_to_extract = [
@@ -186,8 +213,15 @@ class DataPipelineController:
         try:
             generator = BeautyReportGenerator()
             generator.generate_beauty_report()
-            self.log_step("Beauty Processing", "SUCCESS")
-            return True
+            
+            # Verify the output file was created
+            expected_output = os.path.join(self.output_path, "beauty.csv")
+            if os.path.exists(expected_output):
+                self.log_step("Beauty Processing", "SUCCESS", f"Output file created: {expected_output}")
+                return True
+            else:
+                self.log_step("Beauty Processing", "FAILED", f"Expected output file not found: {expected_output}")
+                return False
         except Exception as e:
             self.log_step("Beauty Processing", "FAILED", error=e)
             return False
@@ -257,13 +291,20 @@ class DataPipelineController:
             rate_card_file = os.path.join(self.input_path, "ratecard.csv")
             calendar_file = os.path.join(self.input_path, "calendar.csv")
             output_file = os.path.join(self.output_path, "hpmpwp-cpd.csv")
+            
             if not processor.load_data(allocation_file, imps_plan_file, rate_card_file, calendar_file):
                 self.log_step("HPMPWP CPD Processing", "FAILED", "Failed to load data")
                 return False
             processor.generate_output()
             processor.save_output(output_file)
-            self.log_step("HPMPWP CPD Processing", "SUCCESS")
-            return True
+            
+            # Verify the output file was created
+            if os.path.exists(output_file):
+                self.log_step("HPMPWP CPD Processing", "SUCCESS", f"Output file created: {output_file}")
+                return True
+            else:
+                self.log_step("HPMPWP CPD Processing", "FAILED", f"Expected output file not found: {output_file}")
+                return False
         except Exception as e:
             self.log_step("HPMPWP CPD Processing", "FAILED", error=e)
             return False
@@ -290,7 +331,6 @@ class DataPipelineController:
         try:
             config = {
                 'input_folder': self.output_path,
-                # MODIFIED: Use the master_data_url passed during initialization
                 'master_file': self.master_data_url,
                 'output_folder': self.processed_path,
                 'property_sheet_name': "Sheet1"
@@ -340,25 +380,102 @@ class DataPipelineController:
             print("❌ Pipeline aborted due to missing dependencies")
             return False
 
-        pipeline_steps = list(self.MANDATORY_STEPS)
-       
+        # Build pipeline steps
+        processing_steps = []
+        
         if selected_steps is None:
-            for step_key, (step_name, step_function) in self.AVAILABLE_PROCESSING_STEPS.items():
-                pipeline_steps.insert(-2, (step_name, step_function))
-        else:
-            for step_key in selected_steps:
-                if step_key in self.AVAILABLE_PROCESSING_STEPS:
-                    step_name, step_function = self.AVAILABLE_PROCESSING_STEPS[step_key]
-                    pipeline_steps.insert(-2, (step_name, step_function))
-                else:
-                    self.log_step("Configuration", "WARNING", f"Unknown step key: {step_key}")
+            selected_steps = list(self.AVAILABLE_PROCESSING_STEPS.keys())
+        
+        # Add selected processing steps
+        for step_key in selected_steps:
+            if step_key in self.AVAILABLE_PROCESSING_STEPS:
+                step_name, step_function = self.AVAILABLE_PROCESSING_STEPS[step_key]
+                processing_steps.append((step_name, step_function))
+            else:
+                self.log_step("Configuration", "WARNING", f"Unknown step key: {step_key}")
+
+        # Build complete pipeline: mandatory steps + processing steps
+        pipeline_steps = [
+            ("Extract Data", self.run_extract_data),
+            ("Calendar Processing", self.run_calendar_processing)
+        ]
+        pipeline_steps.extend(processing_steps)
+        pipeline_steps.extend([
+            ("Sheet Formatter Pipeline", self.run_sheet_formatter_pipeline),
+            ("Validation", self.run_validation)
+        ])
 
         selected_step_names = [step[0] for step in pipeline_steps]
         self.log_step("Pipeline Configuration", "SUCCESS", f"Will execute {len(pipeline_steps)} steps: {', '.join(selected_step_names)}")
 
+        # Enhanced execution with critical step checking
         failed_steps = []
         successful_steps = []
-        for step_name, step_function in pipeline_steps:
+        critical_failed = []
+
+        # Execute all steps except the last two (Sheet Formatter and Validation)
+        for step_name, step_function in pipeline_steps[:-2]:
+            try:
+                if step_function():
+                    successful_steps.append(step_name)
+                else:
+                    failed_steps.append(step_name)
+                    # Check if this is a critical step
+                    step_key = None
+                    for key, (name, _) in self.AVAILABLE_PROCESSING_STEPS.items():
+                        if name == step_name:
+                            step_key = key
+                            break
+                    
+                    if step_key and step_key in self.CRITICAL_STEPS:
+                        critical_failed.append(step_name)
+            except Exception as e:
+                self.log_step(step_name, "FAILED", error=e)
+                failed_steps.append(step_name)
+                # Check if this is a critical step
+                step_key = None
+                for key, (name, _) in self.AVAILABLE_PROCESSING_STEPS.items():
+                    if name == step_name:
+                        step_key = key
+                        break
+                
+                if step_key and step_key in self.CRITICAL_STEPS:
+                    critical_failed.append(step_name)
+
+        # Check critical steps before proceeding to final steps
+        if critical_failed:
+            self.log_step("Critical Step Validation", "FAILED", 
+                         f"Critical steps failed: {', '.join(critical_failed)}. Aborting final processing steps.")
+            print("\n" + "❌" * 60)
+            print("🚫 CRITICAL STEPS FAILED - PIPELINE HALTED")
+            print("❌" * 60)
+            print(f"The following critical steps failed: {', '.join(critical_failed)}")
+            print("Final processing (Sheet Formatter Pipeline and Validation) will be skipped.")
+            print("Please fix the critical step failures before generating the final report.")
+            print("❌" * 60)
+            self.print_pipeline_summary(successful_steps, failed_steps, critical_failed)
+            return False
+
+        # Verify critical outputs exist
+        selected_critical_steps = [step for step in selected_steps if step in self.CRITICAL_STEPS]
+        missing_outputs = self.check_critical_outputs(selected_critical_steps)
+        if missing_outputs:
+            self.log_step("Output Validation", "FAILED", 
+                         f"Critical output files missing: {', '.join(missing_outputs)}")
+            print("\n" + "❌" * 60)
+            print("🚫 CRITICAL OUTPUT FILES MISSING")
+            print("❌" * 60)
+            for output in missing_outputs:
+                print(f"  └─ {output}")
+            print("Final processing will be skipped until critical outputs are generated.")
+            print("❌" * 60)
+            self.print_pipeline_summary(successful_steps, failed_steps, critical_failed)
+            return False
+
+        # Execute final steps (Sheet Formatter and Validation) only if critical steps succeeded
+        self.log_step("Critical Step Validation", "SUCCESS", "All critical steps completed successfully. Proceeding with final processing.")
+        
+        for step_name, step_function in pipeline_steps[-2:]:
             try:
                 if step_function():
                     successful_steps.append(step_name)
@@ -398,7 +515,7 @@ class DataPipelineController:
         """Return dictionary of available processing steps for UI"""
         return {key: name for key, (name, _) in self.AVAILABLE_PROCESSING_STEPS.items()}
 
-    def print_pipeline_summary(self, successful_steps, failed_steps):
+    def print_pipeline_summary(self, successful_steps, failed_steps, critical_failed=None):
         """Print pipeline execution summary"""
         duration = datetime.now() - self.start_time
         print("\n" + "=" * 60)
@@ -407,6 +524,11 @@ class DataPipelineController:
         print(f"⏱️  Total Execution Time: {duration}")
         print(f"✅ Successful Steps: {len(successful_steps)}")
         print(f"❌ Failed Steps: {len(failed_steps)}")
+        
+        # Critical step information
+        if critical_failed:
+            print(f"🚫 Critical Steps Failed: {len(critical_failed)}")
+        
         if successful_steps:
             print("\n✅ SUCCESSFUL STEPS:")
             for step in successful_steps:
@@ -414,11 +536,21 @@ class DataPipelineController:
         if failed_steps:
             print("\n❌ FAILED STEPS:")
             for step in failed_steps:
+                is_critical = step in [self.CRITICAL_STEPS.get(key, '') for key in self.CRITICAL_STEPS]
+                critical_marker = "" if is_critical else ""
+                print(f"  └─ {step}{critical_marker}")
+        
+        # Critical step specific messaging
+        if critical_failed:
+            print(f"\n🚫 CRITICAL STEPS THAT FAILED:")
+            for step in critical_failed:
                 print(f"  └─ {step}")
-        if not failed_steps:
+            print("\n⚠️  Critical steps must succeed for final report generation!")
+        elif not failed_steps:
             print("\n🎉 All pipeline steps completed successfully!")
         else:
-            print(f"\n⚠️  {len(failed_steps)} step(s) failed. Check logs above for details.")
+            print(f"\n⚠️  {len(failed_steps)} step(s) failed, but no critical steps were affected.")
+            
         self.save_execution_log()
 
     def save_execution_log(self):
@@ -428,6 +560,10 @@ class DataPipelineController:
             with open(log_file, 'w') as f:
                 f.write("Data Processing Pipeline Execution Log\n" + "=" * 50 + "\n")
                 f.write(f"Started: {self.start_time}\nCompleted: {datetime.now()}\n\n")
+                
+                # Critical steps information
+                f.write(f"Critical Steps: {', '.join(self.CRITICAL_STEPS.values())}\n\n")
+                
                 for log_entry in self.execution_log:
                     f.write(f"[{log_entry['timestamp']}] {log_entry['step']}: {log_entry['status']}\n")
                     if log_entry['message']:
@@ -454,15 +590,18 @@ def main():
             print("  hp_targeting, hpmpwp_cpd, hpmpwp_cpm, sheet_formatter, validate")
             print("\nAvailable processing steps for selective mode:")
             for key, name in controller.get_available_processing_steps().items():
-                print(f"  {key}: {name}")
+                critical_marker = "" if key in controller.CRITICAL_STEPS else ""
+                print(f"  {key}: {name}{critical_marker}")
             return
 
         elif sys.argv[1].lower() == 'selective':
             print("Available processing steps:")
             steps = controller.get_available_processing_steps()
             for i, (key, name) in enumerate(steps.items(), 1):
-                print(f"  {i}. {name} ({key})")
-            print("\nEnter step numbers separated by commas (e.g., 1,3,5) or 'all' for all steps:")
+                critical_marker = "" if key in controller.CRITICAL_STEPS else ""
+                print(f"  {i}. {name} ({key}){critical_marker}")
+            print(f"\nCritical steps ({', '.join(controller.CRITICAL_STEPS.keys())}) must succeed for final report generation.")
+            print("Enter step numbers separated by commas (e.g., 1,3,5) or 'all' for all steps:")
             user_input = input().strip().lower()
             if user_input == 'all':
                 selected_steps = None
