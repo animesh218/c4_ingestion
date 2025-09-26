@@ -1191,7 +1191,88 @@
                 }
             });
 
-            // --- CORRECTED DATA PROCESSING LOGIC ---
+            // // --- CORRECTED DATA PROCESSING LOGIC ---
+            // document.getElementById('processDataBtn').addEventListener('click', () => {
+            //     if (records.length === 0) {
+            //         showStatus('Please add records first.', 'error');
+            //         return;
+            //     }
+                
+            //     showLoading('Processing data...');
+            //     setTimeout(() => {
+            //         const expandedRows = [];
+            //         const dateRangeGroups = {};
+
+            //         // 1. Group records by properties that define a single processing block
+            //         records.forEach((row) => {
+            //             const dateKey = `${row.start_date}_${row.end_date}_${row.event}_${row.property}_${row.page}`;
+            //             if (!dateRangeGroups[dateKey]) {
+            //                 dateRangeGroups[dateKey] = [];
+            //             }
+            //             dateRangeGroups[dateKey].push(row);
+            //         });
+
+            //         // 2. Process each group
+            //         Object.values(dateRangeGroups).forEach(group => {
+            //             const firstRow = group[0];
+            //             const dates = dateRange(firstRow.start_date, firstRow.end_date);
+            //             const numDays = dates.length;
+            //             if (numDays <= 0) return;
+
+            //             // 3. Aggregate totals for the entire group
+            //             const totals = group.reduce((acc, row) => {
+            //                 acc.supply += Number(row.supply) || 0;
+            //                 acc.allocation += Number(row.allocation) || 0;
+            //                 acc.impressions += Number(row.impressions) || 0;
+            //                 acc.rate += Number(row.rate) || 0;
+            //                 return acc;
+            //             }, { supply: 0, allocation: 0, impressions: 0, rate: 0 });
+
+            //             // 4. Expand rows for each day, iterating through each original record in the group
+            //             dates.forEach(date => {
+            //                 group.forEach(row => {
+            //                     const newRow = { ...row, date: date.toISOString().split('T')[0] };
+
+            //                     if (row.price_type.toLowerCase() === 'cpd') {
+            //                         // For CPD, distribute totals evenly across all days and all sub-records
+            //                         const denominator = numDays * group.length;
+            //                         newRow.supply = denominator > 0 ? Math.round(totals.supply / denominator) : 0;
+            //                         newRow.allocation = denominator > 0 ? Math.round(totals.allocation / denominator) : 0;
+            //                         newRow.impressions = denominator > 0 ? Math.round(totals.impressions / denominator) : 0;
+            //                         newRow.rate = denominator > 0 ? Math.round(totals.rate / denominator) : 0;
+            //                     } else { // CPM logic
+            //                         const dailyTotalImpressions = totals.impressions / numDays;
+                                    
+            //                         // Supply is the total daily impressions for the group.
+            //                         newRow.supply = Math.round(dailyTotalImpressions);
+                                    
+            //                         // Allocation is the total daily impressions divided by the original row's supply value.
+            //                         newRow.allocation = (row.supply > 0) ? Math.round(dailyTotalImpressions / row.supply) : 0;
+                                    
+            //                         newRow.impressions = 0;
+                                    
+            //                         // Rate is calculated once for the whole group based on its total rate and total impressions.
+            //                         newRow.rate = (totals.impressions > 0) ? Math.round(totals.rate / (totals.impressions / 1000)) : 0;
+            //                     }
+            //                     expandedRows.push(newRow);
+            //                 });
+            //             });
+            //         });
+                    
+            //         // Clean up and sort the final data for consistent output
+            //         processedData = expandedRows.map(({start_date, end_date, ...finalRow}) => finalRow);
+            //         processedData.sort((a, b) => {
+            //             const dateA = new Date(a.date);
+            //             const dateB = new Date(b.date);
+            //             if (dateA < dateB) return -1;
+            //             if (dateA > dateB) return 1;
+            //             return a.bu.localeCompare(b.bu); // Secondary sort by BU
+            //         });
+
+            //         hideLoading();
+            //         displayResults(processedData);
+            //     }, 500);
+            // });
             document.getElementById('processDataBtn').addEventListener('click', () => {
                 if (records.length === 0) {
                     showStatus('Please add records first.', 'error');
@@ -1234,24 +1315,23 @@
                                 const newRow = { ...row, date: date.toISOString().split('T')[0] };
 
                                 if (row.price_type.toLowerCase() === 'cpd') {
-                                    // For CPD, distribute totals evenly across all days and all sub-records
+                                    // For CPD: Keep original supply and allocation values - no distribution
+                                    newRow.supply = Number(row.supply) || 0;
+                                    newRow.allocation = Number(row.allocation) || 0;
+                                    
+                                    // Keep original CPD logic for impressions and rate
                                     const denominator = numDays * group.length;
-                                    newRow.supply = denominator > 0 ? Math.round(totals.supply / denominator) : 0;
-                                    newRow.allocation = denominator > 0 ? Math.round(totals.allocation / denominator) : 0;
                                     newRow.impressions = denominator > 0 ? Math.round(totals.impressions / denominator) : 0;
                                     newRow.rate = denominator > 0 ? Math.round(totals.rate / denominator) : 0;
-                                } else { // CPM logic
+                                } else { // CPM logic - keep original calculations
                                     const dailyTotalImpressions = totals.impressions / numDays;
                                     
-                                    // Supply is the total daily impressions for the group.
+                                    // For CPM: Keep original CPM logic for supply and allocation
                                     newRow.supply = Math.round(dailyTotalImpressions);
-                                    
-                                    // Allocation is the total daily impressions divided by the original row's supply value.
                                     newRow.allocation = (row.supply > 0) ? Math.round(dailyTotalImpressions / row.supply) : 0;
                                     
+                                    // Keep original CPM logic for impressions and rate
                                     newRow.impressions = 0;
-                                    
-                                    // Rate is calculated once for the whole group based on its total rate and total impressions.
                                     newRow.rate = (totals.impressions > 0) ? Math.round(totals.rate / (totals.impressions / 1000)) : 0;
                                 }
                                 expandedRows.push(newRow);
@@ -1273,6 +1353,7 @@
                     displayResults(processedData);
                 }, 500);
             });
+
             
             document.getElementById('downloadCsvBtn').addEventListener('click', downloadCSV);
             
