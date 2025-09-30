@@ -1,0 +1,11 @@
+version: '3.8'
+
+services:
+  app:
+    container_name: data-ingestion-dev
+    env_file:
+      - .env.uat
+    volumes:
+      - .:/app
+      - ./logs:/app/logs
+      

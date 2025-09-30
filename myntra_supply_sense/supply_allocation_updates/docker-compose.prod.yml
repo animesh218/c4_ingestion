@@ -1,0 +1,7 @@
+version: '3.8'
+
+services:
+  app:
+    container_name: data-ingestion-prod
+    env_file:
+      - .env.production
