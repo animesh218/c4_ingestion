@@ -1,0 +1,135 @@
+version: '3.8'
+
+services:
+  # Portal Service
+  portal:
+    build:
+      context: .
+      dockerfile: Dockerfile.portal
+    container_name: ingestion-portal
+    restart: unless-stopped
+    ports:
+      - "${PORTAL_PORT:-8080}:8080"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONIOENCODING=utf-8
+      - LANG=en_US.UTF-8
+      - LC_ALL=en_US.UTF-8
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY:-change-this-secret-key-in-production}
+      - SESSION_LIFETIME=${SESSION_LIFETIME:-86400}
+      - DAILY_APP_HOST=daily-app
+      - DAILY_APP_PORT=5000
+      - MONTHLY_APP_HOST=monthly-app
+      - MONTHLY_APP_PORT=5001
+    env_file:
+      - .env.prod
+      # - .env.uat
+    volumes:
+      # Windows-specific: Create the directories first, then mount
+      - type: bind
+        source: ./logs/portal
+        target: /app/logs
+      - type: bind
+        source: ./templates
+        target: /app/templates
+        read_only: true
+      - type: bind
+        source: ./static
+        target: /app/static
+        read_only: true
+    networks:
+      - ingestion-network
+    depends_on:
+      daily-app:
+        condition: service_healthy
+      monthly-app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Daily Ingestion Service
+  daily-app:
+    build:
+      context: ./Daily_Ingestion
+      dockerfile: Dockerfile
+    container_name: daily-ingestion-app
+    restart: unless-stopped
+    expose:
+      - "5000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONIOENCODING=utf-8
+      - FLASK_ENV=production
+    env_file:
+      - .env.prod
+      # - .env.uat
+    volumes:
+      - type: bind
+        source: ./logs/daily
+        target: /app/logs
+      - type: bind
+        source: ./data/daily
+        target: /app/data
+    networks:
+      - ingestion-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Monthly Ingestion Service
+  monthly-app:
+    build:
+      context: ./Monthly_Ingestion
+      dockerfile: Dockerfile
+    container_name: monthly-ingestion-app
+    restart: unless-stopped
+    expose:
+      - "5001"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONIOENCODING=utf-8
+      - FLASK_ENV=production
+    env_file:
+      - .env.prod
+      # - .env.uat
+    volumes:
+      - type: bind
+        source: ./logs/monthly
+        target: /app/logs
+      - type: bind
+        source: ./data/monthly
+        target: /app/data
+    networks:
+      - ingestion-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  ingestion-network:
+    driver: bridge
