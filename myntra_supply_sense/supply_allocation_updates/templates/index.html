@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Unified Ingestion Portal</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        header { 
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white; 
+            padding: 15px 20px; 
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        header h2 { font-size: 1.5rem; font-weight: 700; }
+        nav { 
+            display: flex; 
+            gap: 10px;
+            align-items: center;
+        }
+        button { 
+            padding: 10px 20px;
+            border: none;
+            cursor: pointer;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        button.tab {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+        button.tab:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        button.tab.active { 
+            background: white;
+            color: #667eea;
+        }
+        button.logout {
+            background: #dc3545;
+            color: white;
+            margin-left: 20px;
+        }
+        button.logout:hover {
+            background: #c82333;
+        }
+        .user-info {
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 14px;
+            margin-right: 20px;
+        }
+        iframe { 
+            width: 100%; 
+            height: calc(100vh - 70px); 
+            border: none;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h2>🚀 Unified Ingestion Portal</h2>
+        <nav>
+            <button class="tab active" onclick="switchTab('daily')" id="btn-daily">Supply Update</button>
+            <button class="tab" onclick="switchTab('monthly')" id="btn-monthly">Supply Ingestion</button>
+            <span class="user-info">User: <strong id="username-display">Loading...</strong></span>
+            <button class="logout" onclick="logout()">Logout</button>
+        </nav>
+    </header>
+    <iframe id="frame" src="/proxy/daily"></iframe>
+    
+    <script>
+        // Store credentials from session globally
+        const portalCredentials = {
+            username: null,
+            password: null,
+            isInitialized: false
+        };
+
+        // Initialize credentials on page load
+        async function initializeCredentials() {
+            try {
+                const response = await fetch('/api/portal/credentials', {
+                    method: 'GET',
+                    credentials: 'include'
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    portalCredentials.username = data.username;
+                    portalCredentials.isInitialized = true;
+                    document.getElementById('username-display').textContent = data.username;
+                } else {
+                    console.warn('Could not retrieve credentials from portal');
+                    document.getElementById('username-display').textContent = 'Unknown';
+                }
+            } catch (error) {
+                console.error('Error initializing credentials:', error);
+                document.getElementById('username-display').textContent = 'Unknown';
+            }
+        }
+
+        // Inject auto-login script into iframe
+        function injectAutoLoginScript() {
+            const frame = document.getElementById('frame');
+            
+            frame.onload = function() {
+                try {
+                    const iframeDoc = frame.contentDocument || frame.contentWindow.document;
+                    
+                    if (!iframeDoc) {
+                        console.warn('Cannot access iframe document');
+                        return;
+                    }
+                    
+                    // Create auto-login script
+                    const script = iframeDoc.createElement('script');
+                    script.textContent = `
+                        (function() {
+                            // Portal auto-login injection
+                            window.portalAutoLogin = {
+                                username: ${JSON.stringify(portalCredentials.username)},
+                                password: ${JSON.stringify(portalCredentials.password)},
+                                
+                                // Auto-fill login form if it exists
+                                autoFillForm: function() {
+                                    const usernameInput = document.querySelector('input[name="username"], input[id="username"], input[type="text"]');
+                                    const passwordInput = document.querySelector('input[name="password"], input[id="password"], input[type="password"]');
+                                    
+                                    if (usernameInput) usernameInput.value = this.username;
+                                    if (passwordInput) passwordInput.value = this.password;
+                                    
+                                    return !!(usernameInput && passwordInput);
+                                },
+                                
+                                // Auto-submit login form
+                                autoLogin: function() {
+                                    if (this.autoFillForm()) {
+                                        const form = document.querySelector('form');
+                                        if (form) {
+                                            setTimeout(() => form.submit(), 300);
+                                            return true;
+                                        }
+                                        
+                                        // Fallback: submit via fetch
+                                        const loginBtn = document.querySelector('button[type="submit"]');
+                                        if (loginBtn) {
+                                            setTimeout(() => loginBtn.click(), 300);
+                                            return true;
+                                        }
+                                    }
+                                    return false;
+                                },
+                                
+                                // Check if login form exists and auto-login
+                                checkAndAutoLogin: function() {
+                                    const loginForm = document.querySelector('form');
+                                    const usernameInput = document.querySelector('input[name="username"], input[id="username"]');
+                                    
+                                    if (loginForm && usernameInput && !usernameInput.value) {
+                                        console.log('[Portal Auto-Login] Detected login form, auto-filling credentials...');
+                                        this.autoLogin();
+                                    }
+                                }
+                            };
+                            
+                            // Attempt auto-login on script load
+                            window.portalAutoLogin.checkAndAutoLogin();
+                            
+                            // Also try after DOM is ready
+                            if (document.readyState === 'loading') {
+                                document.addEventListener('DOMContentLoaded', () => {
+                                    window.portalAutoLogin.checkAndAutoLogin();
+                                });
+                            }
+                        })();
+                    `;
+                    
+                    iframeDoc.head.appendChild(script);
+                } catch (error) {
+                    console.warn('Could not inject auto-login script:', error);
+                }
+            };
+        }
+
+        // Switch between tabs
+        function switchTab(id) {
+            document.getElementById('frame').src = '/proxy/' + id;
+            document.querySelectorAll('button.tab').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-' + id).classList.add('active');
+            
+            // Reset auto-login flag for new tab and re-inject script
+            setTimeout(() => {
+                injectAutoLoginScript();
+            }, 300);
+        }
+
+        // Logout function
+        function logout() {
+            portalCredentials.username = null;
+            portalCredentials.password = null;
+            portalCredentials.isInitialized = false;
+            window.location.href = '/logout';
+        }
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            initializeCredentials();
+            injectAutoLoginScript();
+        });
+    </script>
+</body>
+</html>
