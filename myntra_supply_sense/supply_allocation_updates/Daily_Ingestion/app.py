@@ -31,7 +31,7 @@ app = Flask(__name__)
 
 CORS(app, resources={
     r"/api/*": {
-        "origins": ["http://localhost:8080", "http://127.0.0.1:8080"],
+        "origins": ["http://localhost:6581", "http://127.0.0.1:6581"],
         "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         "allow_headers": ["Content-Type", "Authorization"],
         "supports_credentials": True
@@ -759,7 +759,7 @@ def index():
 #     print("  GET  /                      - Main interface")
 #     print("\n" + "="*60)
 #     debug_mode = os.getenv('FLASK_ENV') == 'production'
-#     port = int(os.getenv('DAILY_APP_PORT', 5000))
+#     port = int(os.getenv('DAILY_APP_PORT', 7744))
 #     host = os.getenv('Daily_APP_HOST', '0.0.0.0')
 #     print(f"\nStarting on {host}:{port}")
 #     print(f"Debug: {debug_mode}, Base URL: {BASE_URL}\n" + "="*60 + "\n")
@@ -783,7 +783,7 @@ def index():
 #     debug_mode = os.getenv('FLASK_ENV', 'production') == 'development'
     
 #     # Fix the typo
-#     port = int(os.getenv('DAILY_APP_PORT', 5000))
+#     port = int(os.getenv('DAILY_APP_PORT', 7744))
 #     host = os.getenv('DAILY_APP_HOST', '0.0.0.0')  # Fixed: was 'Daily_APP_HOST'
     
 #     print(f"\nStarting on {host}:{port}")
@@ -798,7 +798,7 @@ if __name__ == "__main__":
     debug_mode = os.getenv('FLASK_ENV', 'production') == 'development'
     
     # Fix the typo
-    port = int(os.getenv('DAILY_APP_PORT', 5000))
+    port = int(os.getenv('DAILY_APP_PORT', 7744))
     # Corrected: 'Daily_APP_HOST' -> 'DAILY_APP_HOST'
     host = os.getenv('DAILY_APP_HOST', '0.0.0.0')
     
