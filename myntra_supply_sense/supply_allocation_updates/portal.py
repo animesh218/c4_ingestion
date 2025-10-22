@@ -10,21 +10,21 @@ from queue import Queue
 from flask import Flask, Response, request, redirect, render_template, jsonify, session
 from functools import wraps
 
-PORTAL_PORT = 8080
+PORTAL_PORT = 6581
 APPS = [
     {
         "id": "daily",
         "name": "Supply Update",
         "path": "Daily_Ingestion",
         "script": "app.py",
-        "port": 5000
+        "port": 7744
     },
     {
         "id": "monthly",
         "name": "Supply Ingestion",
         "path": "Monthly_Ingestion",
         "script": "api.py",
-        "port": 5001
+        "port": 8899
     }
 ]
 
