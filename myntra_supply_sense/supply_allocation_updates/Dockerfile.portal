@@ -33,12 +33,12 @@ COPY templates/ templates/
 # Create directories
 RUN mkdir -p logs
 
-EXPOSE 8080
+EXPOSE 6581
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD curl -f http://localhost:8080/login || exit 1
+    CMD curl -f http://localhost:6581/login || exit 1
 
 # Use gunicorn for production
-CMD ["gunicorn", "-b", "0.0.0.0:8080", "portal:portal_app", \
+CMD ["gunicorn", "-b", "0.0.0.0:6581", "portal:portal_app", \
      "--workers", "2", "--threads", "4", "--timeout", "1200", \
      "--log-level", "info", "--access-logfile", "-", "--error-logfile", "-"]
