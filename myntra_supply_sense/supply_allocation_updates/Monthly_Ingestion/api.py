@@ -2109,14 +2109,14 @@ def test_login():
 
 # if __name__ == '__main__':
 #     host = os.environ.get('FLASK_HOST', '0.0.0.0')
-#     port = int(os.environ.get('MONTHLY_APP_PORT', 5001))
+#     port = int(os.environ.get('MONTHLY_APP_PORT', 8899))
 #     debug = os.environ.get('FLASK_DEBUG', 'True').lower() == 'true'
 #     print(f"Starting Flask API server on http://{host}:{port} (Debug: {debug})")
 #     app.run(host=host, port=port, debug=debug)
 
 if __name__ == '__main__':
     host = os.environ.get('FLASK_HOST', '0.0.0.0')
-    port = int(os.environ.get('MONTHLY_APP_PORT', 5001))
+    port = int(os.environ.get('MONTHLY_APP_PORT', 8899))
     debug = os.environ.get('FLASK_DEBUG', 'False').lower() == 'true'
     
     # Disable reloader in Docker
