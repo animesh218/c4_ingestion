@@ -10,8 +10,10 @@ services:
       dockerfile: Dockerfile.portal
     container_name: ingestion-portal
     restart: unless-stopped
+    # ports:
+    #   - "${PORTAL_PORT:-6581}:6581"
     ports:
-      - "${PORTAL_PORT:-6581}:6581"
+      - 6581:6581
     environment:
       - IMAGE_REGISTRY=${IMAGE_REGISTRY}
       - PYTHONUNBUFFERED=1
@@ -66,8 +68,10 @@ services:
       dockerfile: Dockerfile
     container_name: daily-ingestion-app
     restart: unless-stopped
-    expose:
-      - "7744"
+    # expose:
+    #   - "7744"
+    ports:
+      - "7744:7744"
     environment:
       - IMAGE_REGISTRY=${IMAGE_REGISTRY}
       - PYTHONUNBUFFERED=1
@@ -104,8 +108,10 @@ services:
       dockerfile: Dockerfile
     container_name: monthly-ingestion-app
     restart: unless-stopped
-    expose:
-      - "8899"
+    # expose:
+    #   - "8899"
+    ports:
+      - "8899:8899"
     environment:
       - IMAGE_REGISTRY=${IMAGE_REGISTRY}
       - PYTHONUNBUFFERED=1
