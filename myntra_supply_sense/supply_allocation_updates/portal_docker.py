@@ -5,7 +5,7 @@ from flask import Flask, Response, request, redirect, render_template, jsonify, 
 from functools import wraps
 
 # Configuration from environment variables
-PORTAL_PORT = int(os.getenv('PORTAL_PORT', 8080))
+PORTAL_PORT = int(os.getenv('PORTAL_PORT', 6581))
 FLASK_SECRET_KEY = os.getenv('FLASK_SECRET_KEY')
 SESSION_LIFETIME = int(os.getenv('SESSION_LIFETIME', 86400))
 
@@ -15,13 +15,13 @@ APPS = [
         "id": "daily",
         "name": "Supply Update",
         "host": os.getenv('DAILY_APP_HOST', '127.0.0.1'),
-        "port": int(os.getenv('DAILY_APP_PORT', 5000))
+        "port": int(os.getenv('DAILY_APP_PORT', 7744))
     },
     {
         "id": "monthly",
         "name": "Supply Ingestion",
         "host": os.getenv('MONTHLY_APP_HOST', '127.0.0.1'),
-        "port": int(os.getenv('MONTHLY_APP_PORT', 5001))
+        "port": int(os.getenv('MONTHLY_APP_PORT', 8899))
     }
 ]
 
