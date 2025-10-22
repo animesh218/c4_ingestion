@@ -30,12 +30,12 @@ COPY . .
 # Create necessary directories
 RUN mkdir -p logs data
 
-EXPOSE 5001
+EXPOSE 8899
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD curl -f http://localhost:5001/ || exit 1
+    CMD curl -f http://localhost:8899/ || exit 1
 
 # Run with gunicorn - note the different app name (api:app instead of app:app)
-CMD ["gunicorn", "-b", "0.0.0.0:5001", "api:app", \
+CMD ["gunicorn", "-b", "0.0.0.0:8899", "api:app", \
      "--workers", "2", "--threads", "4", "--timeout", "1200", \
      "--log-level", "info", "--access-logfile", "-", "--error-logfile", "-"]
