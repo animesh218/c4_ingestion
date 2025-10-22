@@ -11,7 +11,7 @@ services:
     container_name: ingestion-portal
     restart: unless-stopped
     ports:
-      - "${PORTAL_PORT:-8080}:8080"
+      - "${PORTAL_PORT:-6581}:6581"
     environment:
       - IMAGE_REGISTRY=${IMAGE_REGISTRY}
       - PYTHONUNBUFFERED=1
@@ -21,9 +21,9 @@ services:
       - FLASK_SECRET_KEY=${FLASK_SECRET_KEY:-change-this-secret-key-in-production}
       - SESSION_LIFETIME=${SESSION_LIFETIME:-86400}
       - DAILY_APP_HOST=daily-app
-      - DAILY_APP_PORT=5000
+      - DAILY_APP_PORT=7744
       - MONTHLY_APP_HOST=monthly-app
-      - MONTHLY_APP_PORT=5001
+      - MONTHLY_APP_PORT=8899
     volumes:
       # Windows-specific: Create the directories first, then mount
       - type: bind
@@ -45,7 +45,7 @@ services:
       monthly-app:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/login"]
+      test: ["CMD", "curl", "-f", "http://localhost:6581/login"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -67,7 +67,7 @@ services:
     container_name: daily-ingestion-app
     restart: unless-stopped
     expose:
-      - "5000"
+      - "7744"
     environment:
       - IMAGE_REGISTRY=${IMAGE_REGISTRY}
       - PYTHONUNBUFFERED=1
@@ -83,7 +83,7 @@ services:
     networks:
       - ingestion-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      test: ["CMD", "curl", "-f", "http://localhost:7744/"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -105,7 +105,7 @@ services:
     container_name: monthly-ingestion-app
     restart: unless-stopped
     expose:
-      - "5001"
+      - "8899"
     environment:
       - IMAGE_REGISTRY=${IMAGE_REGISTRY}
       - PYTHONUNBUFFERED=1
@@ -121,7 +121,7 @@ services:
     networks:
       - ingestion-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5001/"]
+      test: ["CMD", "curl", "-f", "http://localhost:8899/"]
       interval: 30s
       timeout: 10s
       retries: 3
