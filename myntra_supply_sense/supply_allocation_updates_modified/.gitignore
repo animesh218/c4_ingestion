@@ -1,0 +1,5 @@
+.env.prod
+.env.uat
+credentials/
+service-account-key*.json
+.Dockercmds.txt

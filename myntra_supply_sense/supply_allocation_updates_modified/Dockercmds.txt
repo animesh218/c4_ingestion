@@ -1,0 +1,79 @@
+:: ========================================
+:: Docker Compose Commands for Windows
+:: UAT and Production Environments
+:: ========================================
+
+:: ========================================
+:: PRODUCTION COMMANDS
+:: ========================================
+
+:: Build Production Images
+docker compose -f docker-compose.prod.yml build --no-cache
+
+:: Start Production Containers
+docker compose -f docker-compose.prod.yml up -d
+
+:: Stop Production Containers
+docker compose -f docker-compose.prod.yml down
+
+:: View Production Logs (follow mode)
+docker compose -f docker-compose.prod.yml logs -f
+
+:: Full Production Restart (down + build + up)
+docker compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.prod.yml build --no-cache
+docker compose -f docker-compose.prod.yml up -d
+
+
+:: ========================================
+:: UAT COMMANDS
+:: ========================================
+
+:: Build UAT Images
+docker compose -f docker-compose.uat.yml build --no-cache
+
+:: Start UAT Containers
+docker compose -f docker-compose.uat.yml up -d
+
+:: Stop UAT Containers
+docker compose -f docker-compose.uat.yml down
+
+:: View UAT Logs (follow mode)
+docker compose -f docker-compose.uat.yml logs -f
+
+:: Full UAT Restart (down + build + up)
+docker compose -f docker-compose.uat.yml down
+docker compose -f docker-compose.uat.yml build --no-cache
+docker compose -f docker-compose.uat.yml up -d
+
+
+:: ========================================
+:: CLEANUP COMMANDS
+:: ========================================
+
+:: Stop All and Remove Volumes
+docker compose -f docker-compose.prod.yml down -v
+docker compose -f docker-compose.uat.yml down -v
+
+:: Remove All Unused Images
+docker image prune -a
+
+:: View Running Containers
+docker ps
+
+:: View All Containers (including stopped)
+docker ps -a
+
+
+:: ========================================
+:: QUICK ACCESS COMMANDS
+:: ========================================
+
+:: Production: http://localhost:6581
+:: Check if port 6581 is in use:
+netstat -ano | findstr :6581
+
+:: View specific service logs
+docker compose -f docker-compose.prod.yml logs portal -f
+docker compose -f docker-compose.prod.yml logs daily-app -f
+docker compose -f docker-compose.prod.yml logs monthly-app -f
