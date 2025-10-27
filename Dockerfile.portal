@@ -1,0 +1,44 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONIOENCODING=utf-8 \
+    LANG=en_US.UTF-8 \
+    LC_ALL=en_US.UTF-8 \
+    DEBIAN_FRONTEND=noninteractive
+
+# Install system dependencies including curl for healthcheck
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        gcc \
+        g++ \
+        locales \
+        curl \
+    && locale-gen en_US.UTF-8 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements and install dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir gunicorn
+
+# Copy only portal-specific files
+COPY portal_docker.py portal.py
+COPY templates/ templates/
+# COPY static/ static/
+
+# Create directories
+RUN mkdir -p logs
+
+EXPOSE 6581
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD curl -f http://localhost:6581/login || exit 1
+
+# Use gunicorn for production
+CMD ["gunicorn", "-b", "0.0.0.0:6581", "portal:portal_app", \
+     "--workers", "2", "--threads", "4", "--timeout", "1200", \
+     "--log-level", "info", "--access-logfile", "-", "--error-logfile", "-"]
