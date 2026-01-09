@@ -1,0 +1,7 @@
+Event,entity_type,Name,Page Mapping,On App/ Off App,Rate,Price Type,Page,No of slots per day,BU Allocation
+ALL_DEC,PROPERTY,Instagram Post,SOCIAL,Off App,"1,50,000",BPVS,SOCIAL,2,Open Allocation
+ALL_DEC,PROPERTY,Instagram Story,SOCIAL,Off App,"1,50,000",BPVS,SOCIAL,2,Open Allocation
+ALL_DEC,PROPERTY,Facebook Post,SOCIAL,Off App,75000,BPVS,SOCIAL,2,Open Allocation
+ALL_DEC,PROPERTY,Facebook Story,SOCIAL,Off App,75000,BPVS,SOCIAL,2,Open Allocation
+ALL_DEC,PROPERTY,Push Notification,CRM,Off App,"1,50,000",BPVS,CRM,2,Open Allocation
+ALL_DEC,PROPERTY,In App Notification,CRM,On App,50000,BPVS,CRM,2,Open Allocation

@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Supply Ingestion Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      color: #2d3748;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container, .login-container {
+      max-width: 1000px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 40px;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15), 0 8px 32px rgba(0, 0, 0, 0.1);
+      position: relative;
+      overflow: hidden;
+    }
+    .login-container { max-width: 450px; text-align: center; }
+    .container::before, .login-container::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+      background: linear-gradient(90deg, #667eea, #764ba2, #f093fb, #f5576c);
+      background-size: 200% 100%;
+      animation: gradientShift 3s ease infinite;
+    }
+    @keyframes gradientShift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+    h2, h3 {
+      text-align: center; color: #1a202c; font-weight: 700;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    h2 { font-size: 2.5rem; } h3 { font-size: 1.5rem; margin-bottom: 20px; }
+    .dashboard-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+    .dashboard-header h2 { margin-bottom: 0; text-align: left; }
+    #logoutButton {
+        padding: 10px 20px; font-size: 14px; min-width: auto; flex: 0;
+        background: linear-gradient(135deg, #dc3545, #c82333);
+    }
+    #logoutButton:hover:not(.disabled) { box-shadow: 0 5px 15px rgba(220, 53, 69, 0.3); }
+    .form-group { margin-bottom: 24px; text-align: left; }
+    label { font-weight: 600; display: block; margin-bottom: 8px; color: #4a5568; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    input, select {
+      width: 100%; padding: 16px 20px; border: 2px solid #e2e8f0; border-radius: 12px; font-size: 16px;
+      transition: all 0.3s ease; background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px);
+    }
+    input:focus, select:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1); }
+    .processing-mode-group { display: flex; gap: 16px; margin: 24px 0; padding: 20px; background: rgba(248, 250, 252, 0.8); border-radius: 12px; }
+    .radio-option { flex: 1; position: relative; }
+    .radio-option input[type="radio"] { position: absolute; opacity: 0; }
+    .radio-option label { display: flex; flex-direction: column; align-items: center; padding: 20px; border: 2px solid #e2e8f0; border-radius: 12px; cursor: pointer; transition: all 0.3s ease; background: white; text-transform: none; font-size: 16px; }
+    .radio-option input[type="radio"]:checked + label { border-color: #667eea; background: rgba(102, 126, 234, 0.1); box-shadow: 0 4px 20px rgba(102, 126, 234, 0.2); }
+    .step-selection-container { display: none; margin: 24px 0; padding: 24px; background: rgba(248, 250, 252, 0.8); border-radius: 12px; }
+    .step-selection-container.active { display: block; }
+    .step-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+    .step-checkbox label { display: flex; align-items: center; padding: 16px 20px; border: 2px solid #e2e8f0; border-radius: 10px; cursor: pointer; transition: all 0.3s ease; background: white; text-transform: none; }
+    .step-checkbox input { position: absolute; opacity: 0; }
+    .step-checkbox input:checked + label { border-color: #28a745; background: rgba(40, 167, 69, 0.1); }
+    .step-selection-buttons { display: flex; gap: 12px; margin-top: 16px; }
+    .step-selection-buttons button { padding: 8px 16px; background: #6c757d; font-size: 14px; min-width: auto; flex: none; }
+    .button-group { display: flex; gap: 16px; margin-top: 32px; flex-wrap: wrap; }
+    button {
+      flex: 1; min-width: 200px; padding: 18px 32px; color: white; border: none; cursor: pointer;
+      border-radius: 12px; font-weight: 600; font-size: 16px; text-transform: uppercase; letter-spacing: 0.5px;
+      transition: all 0.3s ease; background: linear-gradient(135deg, #28a745, #20c997);
+    }
+    button.disabled { background: linear-gradient(135deg, #cbd5e0, #a0aec0); cursor: not-allowed; }
+    button:hover:not(.disabled) { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(40, 167, 69, 0.3); }
+    button.secondary { background: linear-gradient(135deg, #667eea, #764ba2); }
+    button.secondary:hover:not(.disabled) { box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3); }
+    #downloadButton { background: linear-gradient(135deg, #17a2b8, #138496); }
+    #submitButton { background: linear-gradient(135deg, #8a2be2, #6a5acd); }
+    .status-box, #status, #loginStatus {
+        text-align: center; margin-top: 24px; font-weight: 600; font-size: 1.1rem; padding: 16px;
+        border-radius: 12px; transition: all 0.3s ease; min-height: 56px;
+    }
+    .status-box.success, #status.success { background: rgba(40, 167, 69, 0.1); color: #155724; }
+    .status-box.error, #status.error, #loginStatus.error { background: rgba(220, 53, 69, 0.1); color: #721c24; }
+    #loadingSpinner { display: none; margin: 32px auto; width: 50px; height: 50px; border: 4px solid rgba(102, 126, 234, 0.2); border-top: 4px solid #667eea; border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .divider { height: 2px; background: linear-gradient(90deg, transparent, #e2e8f0, transparent); margin: 60px 0; }
+    .hidden { display: none !important; }
+    #logContainer { margin-top: 32px; padding: 24px; border-radius: 16px; background: rgba(248, 250, 252, 0.8); max-height: 400px; overflow-y: auto; }
+    .log-item { display: flex; align-items: flex-start; padding: 16px 0; border-bottom: 1px solid rgba(226, 232, 240, 0.5); }
+    .log-icon { margin-right: 16px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%; flex-shrink: 0; }
+    .log-success { background: rgba(40, 167, 69, 0.1); color: #28a745; }
+    .log-error { background: rgba(220, 53, 69, 0.1); color: #dc3545; }
+    .log-text strong { display: block; } .log-text small { color: #718096; word-break: break-all; } .log-text small.error { color: #e53e3e; }
+    .table-container { margin-top: 40px; opacity: 1; transition: opacity 0.3s ease; }
+    .table-container.hidden { display: none; opacity: 0; }
+    .validation-table { width: 100%; border-collapse: collapse; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,0.1); }
+    .validation-table th, .validation-table td { padding: 14px 18px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    .validation-table thead th { background-color: rgba(102, 126, 234, 0.1); text-transform: capitalize; position: sticky; top: 0; z-index: 1; }
+    .validation-table tbody tr:hover { background-color: rgba(102, 126, 234, 0.05); }
+    .status-valid { color: #28a745; font-weight: bold; }
+    .status-invalid { color: #dc3545; font-weight: bold; }
+    .validation-table-wrapper { max-height: 400px; overflow-y: auto; margin-top: 20px; border-radius: 12px; }
+    .status-ok { color: #28a745; font-weight: bold; }
+    .validation-table-wrapper { overflow-x: auto; }
+    .validation-summary { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+    .validation-summary p { margin: 0; font-size: 1.1em; }
+    #revenueValidationContainer { margin-top: 40px; }
+  </style>
+</head>
+<body>
+
+  <div id="loginView" class="login-container">
+    <h2>Welcome</h2>
+    <p style="color: #4a5568; margin-bottom: 30px;">Please log in to access the pipeline dashboard.</p>
+    <div class="form-group">
+      <label for="loginUsername">Username</label>
+      <input type="text" id="loginUsername" placeholder="Enter your username">
+    </div>
+    <div class="form-group">
+      <label for="loginPassword">Password</label>
+      <input type="password" id="loginPassword" placeholder="Enter your password">
+    </div>
+    <button id="loginButton" onclick="handleLogin()">Login</button>
+    <div id="loginStatus"></div>
+  </div>
+
+  <div id="dashboardView" class="container hidden">
+    <div class="dashboard-header">
+      <h2>Supply Ingestion Dashboard</h2>
+      <button id="logoutButton" onclick="handleLogout()">Logout</button>
+    </div>
+    
+    <!-- <div class="form-group">
+      <label for="sheetUrl">Sheet URL</label>
+      <input type="text" id="sheetUrl" placeholder="Enter your Google Sheets URL...">
+    </div>
+    <div class="form-group">
+      <label for="masterUrl">Master Data URL</label>
+      <input type="text" id="masterUrl" value="https://docs.google.com/spreadsheets/d/14JDO56zkEqtmr2WsaEYuQQfztq8jgMWcGZR9Hkqzci0/edit?usp=sharing">
+    </div>
+     -->
+
+    <div class="form-group">
+    <label for="sheetUrl">Sheet URL</label>
+    <input type="text" id="sheetUrl" placeholder="Enter your Google Sheets URL...">
+    <small class="form-text text-muted">
+        👉 Make sure this sheet is shared with <b>voiro-gsheet-exporter@voiro-dev.iam.gserviceaccount.com</b>
+    </small>
+    </div>
+
+    <div class="form-group">
+    <label for="masterUrl">Master Data URL</label>
+    <input type="text" id="masterUrl" value="https://docs.google.com/spreadsheets/d/14JDO56zkEqtmr2WsaEYuQQfztq8jgMWcGZR9Hkqzci0/edit?usp=sharing">
+    <small class="form-text text-muted">
+        👉 Ensure this sheet is also shared with <b>voiro-gsheet-exporter@voiro-dev.iam.gserviceaccount.com</b>
+    </small>
+    </div>
+
+    <div class="form-group">
+      <label>Processing Mode</label>
+      <div class="processing-mode-group">
+        <div class="radio-option">
+          <input type="radio" id="fullMode" name="processingMode" value="full" checked>
+          <label for="fullMode">Full Pipeline</label>
+        </div>
+        <div class="radio-option">
+          <input type="radio" id="selectiveMode" name="processingMode" value="selective">
+          <label for="selectiveMode">Selective Processing</label>
+        </div>
+      </div>
+    </div>
+    <div id="stepSelectionContainer" class="step-selection-container">
+        <label>Select Processing Steps</label>
+        <div id="stepGrid" class="step-grid"></div>
+        <div class="step-selection-buttons">
+          <button type="button" onclick="selectAllSteps()">Select All</button>
+          <button type="button" onclick="clearAllSteps()">Clear All</button>
+        </div>
+    </div>
+    <div class="button-group">
+      <button id="runButton" onclick="runPipeline()">🚀 Run Pipeline</button>
+      <button id="downloadButton" class="hidden" onclick="downloadFile()">📥 Download Files</button>
+            <button id="viewDetailedButton" class="hidden secondary" onclick="viewDetailedAnalysis()">📊 View Detailed Analysis</button>
+      <button id="submitButton" class="secondary hidden" onclick="submitData()">📤 Submit Data</button>
+    </div>
+    <div id="loadingSpinner"></div>
+    <div id="status"></div>
+    <div class="divider"></div>
+    <div id="entity-section">
+      <h3>Add New Entity</h3>
+      <div class="form-group">
+        <label for="entityName">Entity Name</label>
+        <input type="text" id="entityName" placeholder="e.g., New Property Alpha">
+      </div>
+      <div class="form-group">
+        <label for="entityType">Entity Type</label>
+        <select id="entityType">
+          <option value="property">Property</option>
+          <option value="bu">Business Unit (BU)</option>
+          <option value="page">Page</option>
+        </select>
+      </div>
+      <div class="form-group hidden" id="pageSelectorGroup">
+        <label for="pageSelector">Select Page</label>
+        <select id="pageSelector"></select>
+      </div>
+      <div class="button-group">
+        <button id="addEntityButton" class="secondary" onclick="addEntity()">✨ Add Entity</button>
+      </div>
+      <div id="entityStatus" class="status-box"></div>
+    </div>
+    <div id="logContainer" class="hidden"></div>
+    
+    <div id="detailedAnalysisContainer" class="table-container hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h3 style="margin: 0;">Detailed Revenue Analysis</h3>
+            <div style="display: flex; gap: 10px;">
+                <button id="buWiseButton" class="secondary" style="min-width: 150px; padding: 10px 16px; font-size: 14px;" onclick="loadBUWiseAnalysis()">BU-wise</button>
+                <button id="propertyWiseButton" class="secondary" style="min-width: 150px; padding: 10px 16px; font-size: 14px;" onclick="loadPropertyWiseAnalysis()">Property-wise</button>
+            </div>
+        </div>
+        <div class="validation-table-wrapper">
+            <table id="detailedAnalysisTable" class="validation-table">
+                <thead>
+                    <tr>
+                        <th>Property</th>
+                        <th>BU</th>
+                        <th>Page</th>
+                        <th>Total Impressions</th>
+                        <th>Total Revenue</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+    
+    <div id="validationSummaryContainer" class="table-container hidden">
+      <h3>Entity Validation Summary</h3>
+       <div class="validation-summary"></div>
+      <div class="validation-table-wrapper">
+        <table class="validation-table">
+          <thead>
+            <tr>
+              <th>Entity Type</th>
+              <th>Entity Name</th>
+              <th>Status</th>
+              <th>Issues</th>
+              <th>Suggestions</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="revenueValidationContainer" class="table-container hidden">
+      <h3>Revenue Validation Summary</h3>
+      <div class="validation-table-wrapper">
+        <table class="validation-table">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Price Type</th>
+              <th>Total Impressions</th>
+              <th>Total Revenue</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- App State ---
+    let userCredentials = null;
+    let availableSteps = {};
+    let currentValidationId = null; 
+
+    // --- DOM Element Cache ---
+    const ui = {
+        loginView: document.getElementById('loginView'),
+        dashboardView: document.getElementById('dashboardView'),
+        loginButton: document.getElementById('loginButton'),
+        loginStatus: document.getElementById('loginStatus'),
+        loginPasswordInput: document.getElementById('loginPassword'),
+        entityTypeSelect: document.getElementById('entityType'),
+        pageSelectorGroup: document.getElementById('pageSelectorGroup'),
+        pageSelector: document.getElementById('pageSelector'),
+        runButton: document.getElementById('runButton'),
+        downloadButton: document.getElementById('downloadButton'),
+        viewDetailedButton: document.getElementById('viewDetailedButton'),
+        submitButton: document.getElementById('submitButton'),
+        addEntityButton: document.getElementById('addEntityButton'),
+        statusDiv: document.getElementById('status'),
+        entityStatusDiv: document.getElementById('entityStatus'),
+        loadingSpinner: document.getElementById('loadingSpinner'),
+        logContainer: document.getElementById('logContainer'),
+        validationContainer: document.getElementById('validationSummaryContainer'),
+        revenueValidationContainer: document.getElementById('revenueValidationContainer'),
+        detailedAnalysisContainer: document.getElementById('detailedAnalysisContainer'),
+        stepSelectionContainer: document.getElementById('stepSelectionContainer'),
+        stepGrid: document.getElementById('stepGrid')
+    };
+
+    // Validate critical UI elements on initialization
+    ['validationContainer', 'revenueValidationContainer'].forEach(key => {
+        if (!ui[key]) {
+            console.error(`Critical UI element '${key}' not found in the DOM. Validation display may not work correctly.`);
+        }
+    });
+
+    // --- Event Listeners ---
+    document.addEventListener('DOMContentLoaded', () => {
+        ui.loginPasswordInput.addEventListener('keyup', (event) => {
+            if (event.key === 'Enter') handleLogin();
+        });
+        document.querySelectorAll('input[name="processingMode"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                const isSelective = e.target.value === 'selective';
+                ui.stepSelectionContainer.classList.toggle('active', isSelective);
+                if (isSelective && !Object.keys(availableSteps).length) loadAvailableSteps();
+            });
+        });
+        ui.entityTypeSelect.addEventListener('change', handleEntityTypeChange);
+    });
+
+    // --- Core App Logic: Login/Logout ---
+    async function handleLogin() {
+        const username = document.getElementById('loginUsername').value;
+        const password = ui.loginPasswordInput.value;
+        if (!username || !password) {
+            ui.loginStatus.textContent = 'Please enter both username and password.';
+            ui.loginStatus.className = 'error';
+            return;
+        }
+        disableButton(ui.loginButton);
+        ui.loginStatus.textContent = 'Verifying...';
+        ui.loginStatus.className = '';
+        try {
+            const res = await fetch('/api/login/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const result = await res.json();
+            if (!res.ok || !result.success) throw new Error(result.error || 'Login failed.');
+            userCredentials = { username, password };
+            ui.loginView.classList.add('hidden');
+            ui.dashboardView.classList.remove('hidden');
+            document.body.style.alignItems = 'flex-start';
+            handleEntityTypeChange(); 
+        } catch (err) {
+            ui.loginStatus.textContent = `Login failed: ${err.message}`;
+            ui.loginStatus.className = 'error';
+        } finally {
+            enableButton(ui.loginButton);
+        }
+    }
+
+    function handleLogout() {
+        userCredentials = null;
+        currentValidationId = null;
+        document.getElementById('loginUsername').value = '';
+        ui.loginPasswordInput.value = '';
+        ui.loginStatus.textContent = '';
+        ui.loginStatus.className = '';
+        ui.dashboardView.classList.add('hidden');
+        ui.loginView.classList.remove('hidden');
+        document.body.style.alignItems = 'center';
+    }
+
+    // --- Helper Functions ---
+    function enableButton(btn) { btn.classList.remove('disabled'); btn.disabled = false; }
+    function disableButton(btn) { btn.classList.add('disabled'); btn.disabled = true; }
+    function showLoading(show) { ui.loadingSpinner.style.display = show ? 'block' : 'none'; }
+    function setStatus(message, type = 'info') {
+        ui.statusDiv.textContent = message;
+        ui.statusDiv.className = type; 
+    }
+    function setEntityStatus(message, type = 'info') {
+        ui.entityStatusDiv.innerHTML = message;
+        ui.entityStatusDiv.className = `status-box ${type}`;
+    }
+    
+    // --- Step Selection Functions ---
+    function selectAllSteps() {
+      const checkboxes = ui.stepGrid.querySelectorAll('input[type="checkbox"]');
+      checkboxes.forEach(checkbox => { checkbox.checked = true; });
+    }
+
+    function clearAllSteps() {
+      const checkboxes = ui.stepGrid.querySelectorAll('input[type="checkbox"]');
+      checkboxes.forEach(checkbox => { checkbox.checked = false; });
+      setStatus('Please select at least one processing step.', 'error');
+    }
+
+    // --- Dashboard Functions ---
+    async function loadAvailableSteps() {
+        ui.stepGrid.innerHTML = '<p style="color:#718096;">Loading available steps...</p>';
+        disableButton(ui.runButton);
+        try {
+            const res = await fetch('/api/pipeline/available-steps');
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const result = await res.json();
+            availableSteps = result.available_steps || {};
+            if (!Object.keys(availableSteps).length) {
+                ui.stepGrid.innerHTML = '<p style="color:#718096;">No processing steps available.</p>';
+                return;
+            }
+            ui.stepGrid.innerHTML = Object.entries(availableSteps).map(([key, name]) => `
+              <div class="step-checkbox">
+                <input type="checkbox" id="step_${key}" value="${key}" checked>
+                <label for="step_${key}">${name}</label>
+              </div>`).join('');
+        } catch (err) {
+            ui.stepGrid.innerHTML = `<p style="color: #721c24;">Failed to load steps: ${err.message}</p>`;
+        } finally {
+            enableButton(ui.runButton);
+        }
+    }
+
+    async function runPipeline() {
+        const processingMode = document.querySelector('input[name="processingMode"]:checked').value;
+        const selectedSteps = Array.from(ui.stepGrid.querySelectorAll('input:checked')).map(cb => cb.value);
+
+        if (processingMode === 'selective' && selectedSteps.length === 0) {
+            setStatus('Please select at least one processing step.', 'error');
+            return;
+        }
+        
+        disableButton(ui.runButton);
+        disableButton(ui.submitButton);
+        ui.downloadButton.classList.add('hidden');
+        ui.submitButton.classList.add('hidden');
+        currentValidationId = null;
+        setStatus('Pipeline is running...');
+        showLoading(true);
+        ui.logContainer.classList.add('hidden');
+        ui.validationContainer.classList.add('hidden');
+        ui.revenueValidationContainer.classList.add('hidden');
+
+        const requestBody = {
+            processing_mode: processingMode,
+            selected_steps: selectedSteps,
+            sheet_url: document.getElementById('sheetUrl').value,
+            master_data_url: document.getElementById('masterUrl').value
+        };
+
+        try {
+            const res = await fetch('/api/pipeline/run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestBody)
+            });
+            
+            const result = await res.json();
+            if (result.log) renderLog(result.log);
+            if (!res.ok) throw new Error(result.error || `Pipeline failed (HTTP ${res.status})`);
+
+            setStatus('✅ Pipeline completed successfully! Now validating data...', 'success');
+            ui.downloadButton.classList.remove('hidden');
+            enableButton(ui.downloadButton);
+            ui.viewDetailedButton.classList.remove('hidden');
+            enableButton(ui.viewDetailedButton);
+            
+            await validateProcessedData(); 
+
+        } catch (err) {
+            setStatus(`❌ ${err.message}`, 'error');
+        } finally {
+            showLoading(false);
+            enableButton(ui.runButton);
+        }
+    }
+
+    async function validateProcessedData() {
+        if (!userCredentials) { alert("Session expired. Please log out and log in again."); return; }
+        showLoading(true);
+        setStatus('Validating processed data...', 'info');
+
+        try {
+            // First get the revenue validation summary
+            setStatus('Checking revenue validation...', 'info');
+            const revenueRes = await fetch('/api/validation/summary');
+            const revenueData = await revenueRes.json();
+            
+            if (!revenueRes.ok) {
+                console.warn('Revenue validation response not OK:', revenueRes.status);
+            }
+
+            if (revenueData.validation_data) {
+                const hasIssues = revenueData.validation_data.some(item => item.status.toLowerCase() !== 'ok');
+                if (hasIssues) {
+                    setStatus('⚠️ Revenue validation found issues. Please check the summary below.', 'error');
+                } else {
+                    setStatus('✅ Revenue validation successful. Checking entity validation...', 'info');
+                }
+                renderRevenueValidation(revenueData.validation_data);
+            }
+            if (revenueRes.ok && revenueData.validation_data) {
+                renderRevenueValidation(revenueData.validation_data);
+            }
+
+            const res = await fetch('/api/validate-processed-data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(userCredentials)
+            });
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.error || 'Validation request failed.');
+
+            currentValidationId = result.validation_id; 
+            renderValidationResults(result.results); 
+
+            // Check both validations
+            const entityValidationPassed = result.submission_allowed;
+            const revenueValidationPassed = !revenueData?.validation_data?.some(item => item.status.toLowerCase() !== 'ok');
+
+            if (entityValidationPassed && revenueValidationPassed) {
+                setStatus('✅ All validations passed! Data is ready for submission.', 'success');
+                ui.submitButton.classList.remove('hidden');
+                enableButton(ui.submitButton);
+                // show detailed analysis button when validations pass
+                ui.viewDetailedButton.classList.remove('hidden');
+                enableButton(ui.viewDetailedButton);
+            } else {
+                const entityIssues = result.results.summary.invalid;
+                const revenueIssues = revenueData?.validation_data?.filter(item => item.status.toLowerCase() !== 'ok').length || 0;
+                setStatus(`⚠️ Validation failed. Found ${entityIssues} entity issue(s) and ${revenueIssues} revenue issue(s).`, 'error');
+                ui.submitButton.classList.add('hidden');
+                disableButton(ui.submitButton);
+            }
+
+        } catch (err) {
+            setStatus(`❌ Validation Error: ${err.message}`, 'error');
+            ui.submitButton.classList.add('hidden');
+            disableButton(ui.submitButton);
+        } finally {
+            showLoading(false);
+        }
+    }
+
+    async function viewDetailedAnalysis() {
+        // Default to BU-wise view on first load
+        await loadBUWiseAnalysis();
+    }
+
+    async function loadBUWiseAnalysis() {
+        if (!userCredentials) { alert("Session expired. Please log out and log in again."); return; }
+        setStatus('Fetching BU-wise allocation...', 'info');
+        
+        // Update button states
+        const buBtn = document.getElementById('buWiseButton');
+        const propBtn = document.getElementById('propertyWiseButton');
+        if (buBtn) buBtn.style.opacity = '1';
+        if (propBtn) propBtn.style.opacity = '0.6';
+
+        try {
+            const res = await fetch('/api/detailed-analysis');
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.error || `Failed to fetch (HTTP ${res.status})`);
+            const data = result.data || [];
+            const tbody = document.querySelector('#detailedAnalysisTable tbody');
+            if (!tbody) return;
+            if (!data.length) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">No detailed analysis available.</td></tr>`;
+                ui.detailedAnalysisContainer.classList.remove('hidden');
+                setStatus('No BU-wise allocation data found.', 'error');
+                return;
+            }
+
+            // Update table header to match BU-wise columns
+            const thead = document.querySelector('#detailedAnalysisTable thead tr');
+            if (thead) {
+                thead.innerHTML = `
+                    <th>Property</th>
+                    <th>BU</th>
+                    <th>Page</th>
+                    <th>Total Impressions</th>
+                    <th>Total Revenue</th>
+                `;
+            }
+
+            tbody.innerHTML = data.map(row => `
+                <tr>
+                    <td>${row.property_name || ''}</td>
+                    <td>${row.bu || ''}</td>
+                    <td>${row.page || ''}</td>
+                    <td>${row.total_impressions !== undefined ? row.total_impressions : ''}</td>
+                    <td>${row.total_revenue !== undefined ? row.total_revenue : ''}</td>
+                </tr>`).join('');
+
+            ui.detailedAnalysisContainer.classList.remove('hidden');
+            setStatus('BU-wise allocation loaded.', 'success');
+        } catch (err) {
+            setStatus(`❌ ${err.message}`, 'error');
+        }
+    }
+
+    async function loadPropertyWiseAnalysis() {
+        if (!userCredentials) { alert("Session expired. Please log out and log in again."); return; }
+        setStatus('Fetching property-wise allocation...', 'info');
+        
+        // Update button states
+        const buBtn = document.getElementById('buWiseButton');
+        const propBtn = document.getElementById('propertyWiseButton');
+        if (buBtn) buBtn.style.opacity = '0.6';
+        if (propBtn) propBtn.style.opacity = '1';
+
+        try {
+            const res = await fetch('/api/detailed-analysis/property');
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.error || `Failed to fetch (HTTP ${res.status})`);
+            const data = result.data || [];
+            const tbody = document.querySelector('#detailedAnalysisTable tbody');
+            if (!tbody) return;
+            if (!data.length) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">No property-wise allocation data found.</td></tr>`;
+                ui.detailedAnalysisContainer.classList.remove('hidden');
+                setStatus('No property-wise allocation data found.', 'error');
+                return;
+            }
+
+            // Update table header to match property-wise columns
+            const thead = document.querySelector('#detailedAnalysisTable thead tr');
+            if (thead) {
+                thead.innerHTML = `
+                    <th>Property</th>
+                    <th>BU (Cumulative)</th>
+                    <th>Total Impressions</th>
+                    <th>Total Revenue</th>
+                    <th>Page</th>
+                `;
+            }
+
+            tbody.innerHTML = data.map(row => `
+                <tr>
+                    <td>${row.property_name || ''}</td>
+                    <td>${row.bu || ''}</td>
+                    <td>${row.total_impressions !== undefined ? row.total_impressions : ''}</td>
+                    <td>${row.total_revenue !== undefined ? row.total_revenue : ''}</td>
+                    <td>${row.page || ''}</td>
+                </tr>`).join('');
+
+            ui.detailedAnalysisContainer.classList.remove('hidden');
+            setStatus('Property-wise allocation loaded.', 'success');
+        } catch (err) {
+            setStatus(`❌ ${err.message}`, 'error');
+        }
+    }
+
+    async function downloadFile() {
+        disableButton(ui.downloadButton);
+        setStatus('📦 Preparing download...');
+        try {
+            const res = await fetch('/api/pipeline/download');
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `Download failed (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            const dispo = res.headers.get('content-disposition') || '';
+            const match = dispo.match(/filename="?([^"]+)"?/i);
+            const filename = match ? match[1] : 'processed_files.zip';
+            
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+            setStatus(`✅ Download started: ${filename}`, 'success');
+        } catch (err) {
+            setStatus(`⚠️ Download Error: ${err.message}`, 'error');
+        } finally {
+            enableButton(ui.downloadButton);
+        }
+    }
+    
+    async function submitData() {
+        if (!userCredentials) { alert("Session expired. Please log out and log in again."); return; }
+        if (!currentValidationId) {
+            setStatus('Cannot submit. Please run the pipeline and ensure validation passes first.', 'error');
+            return;
+        }
+
+        disableButton(ui.submitButton);
+        setStatus('Submitting files to platform...');
+        showLoading(true);
+        ui.logContainer.classList.add('hidden');
+
+        try {
+            const res = await fetch('/api/submit-data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...userCredentials, validation_id: currentValidationId })
+            });
+
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.error || `Server error ${res.status}`);
+
+            const submissionLog = [
+                ... (result.successful_files || []).map(item => ({ step: item.file, status: 'SUCCESS', message: `Rows: ${item.rows}. Server: ${JSON.stringify(item.response)}` })),
+                ... (result.failed_files || []).map(item => ({ step: item.file, status: 'FAILED', error: item.reason || `Status ${item.status}: ${item.response}` })),
+                ... (result.skipped_files || []).map(item => ({ step: item.file, status: 'SKIPPED', message: item.reason }))
+            ];
+            
+            if (submissionLog.length > 0) renderLog(submissionLog);
+            
+            setStatus(`✅ Submission complete. Success: ${(result.summary.successful)}, Failed: ${(result.summary.failed)}.`, 'success');
+        } catch (err) {
+            setStatus(`⚠️ Submission Error: ${err.message}`, 'error');
+        } finally {
+            showLoading(false);
+            enableButton(ui.submitButton);
+        }
+    }
+
+    function handleEntityTypeChange() {
+        const isProperty = ui.entityTypeSelect.value === 'property';
+        ui.pageSelectorGroup.classList.toggle('hidden', !isProperty);
+        if (isProperty) fetchAndPopulatePages();
+    }
+
+    async function fetchAndPopulatePages() {
+        if (!userCredentials) return;
+        ui.pageSelector.disabled = true;
+        ui.pageSelector.innerHTML = '<option>Loading pages...</option>';
+        try {
+            const res = await fetch('/api/get-pages', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(userCredentials)
+            });
+            const result = await res.json();
+            if (!res.ok || !result.success) throw new Error(result.error || 'Failed to fetch');
+            
+            ui.pageSelector.innerHTML = result.pages.length > 0 ? 
+                result.pages.map(p => `<option value="${p}">${p}</option>`).join('') :
+                '<option value="">No pages found</option>';
+        } catch (err) {
+            ui.pageSelector.innerHTML = `<option value="">Error: ${err.message}</option>`;
+        } finally {
+            ui.pageSelector.disabled = false;
+        }
+    }
+    
+    async function addEntity() {
+        if (!userCredentials) { alert("Session expired. Please log out and log in again."); return; }
+        const entityName = document.getElementById('entityName').value;
+        const entityType = ui.entityTypeSelect.value;
+        if (!entityName) { setEntityStatus('⚠️ Entity Name is required.', 'error'); return; }
+        const entity_data = { name: entityName, entity_type: entityType };
+        if (entityType === 'property') {
+            const selectedPage = ui.pageSelector.value;
+            if (!selectedPage) { setEntityStatus('⚠️ Please select a page for the property.', 'error'); return; }
+            entity_data.page_name = selectedPage;
+        }
+        disableButton(ui.addEntityButton);
+        setEntityStatus('Submitting...');
+        try {
+            const res = await fetch('/api/add-entity', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...userCredentials, entity_data })
+            });
+            const result = await res.json();
+            if (res.ok && result.success) {
+                setEntityStatus(`✅ ${result.message}`, 'success');
+            } else {
+                throw new Error(result.error || `Failed to add entity (HTTP ${res.status})`);
+            }
+        } catch (err) {
+            setEntityStatus(`❌ ${err.message}`, 'error');
+        } finally {
+            enableButton(ui.addEntityButton);
+        }
+    }
+
+    // function renderLog(log) {
+    //     ui.logContainer.innerHTML = '';
+    //     if (!log || log.length === 0) {
+    //         ui.logContainer.classList.add('hidden');
+    //         return;
+    //     }
+    //     ui.logContainer.classList.remove('hidden');
+    //     log.forEach(entry => {
+    //         const isSuccess = entry.status === 'SUCCESS';
+    //         const isSkipped = entry.status === 'SKIPPED';
+    //         const icon = isSuccess ? '✔' : (isSkipped ? '⚪' : '✖');
+    //         const statusClass = isSuccess ? 'log-success' : (isSkipped ? '' : 'log-error');
+    //         const messageHtml = entry.message ? `<small>${entry.message}</small>` : '';
+    //         const errorHtml = entry.error ? `<small class="error">Error: ${entry.error}</small>` : '';
+    //         ui.logContainer.innerHTML += `
+    //             <div class="log-item">
+    //                 <div class="log-icon ${statusClass}">${icon}</div>
+    //                 <div class="log-text">
+    //                     <strong>${entry.step || 'Log'}: ${entry.status || ''}</strong>
+    //                     ${messageHtml}${errorHtml}
+    //                 </div>
+    //             </div>`;
+    //     });
+    // }
+
+    function renderLog(log) {
+    if (!log || log.length === 0) {
+        ui.logContainer.classList.add('hidden');
+        return;
+    }
+
+    // Process logs in reverse to get the latest status for each step
+    const stepMap = new Map();
+    
+    // Iterate through logs in reverse order to capture the most recent entry first
+    for (let i = log.length - 1; i >= 0; i--) {
+        const entry = log[i];
+        if (!entry.step) continue;
+        
+        // Only keep the first occurrence (which is the latest due to reverse iteration)
+        if (!stepMap.has(entry.step)) {
+            stepMap.set(entry.step, entry);
+        }
+    }
+
+    // Convert back to array and filter out RUNNING statuses (keep only final states)
+    const uniqueLogs = Array.from(stepMap.values())
+        .filter(entry => entry.status !== 'RUNNING')
+        .reverse(); // Reverse again to maintain original order
+
+    if (uniqueLogs.length === 0) {
+        ui.logContainer.classList.add('hidden');
+        return;
+    }
+
+    ui.logContainer.classList.remove('hidden');
+    ui.logContainer.innerHTML = ''; // Clear existing content
+
+    uniqueLogs.forEach(entry => {
+        const isSuccess = entry.status === 'SUCCESS';
+        const isSkipped = entry.status === 'SKIPPED';
+        const isFailed = entry.status === 'FAILED';
+        const icon = isSuccess ? '✔' : (isSkipped ? '⚪' : '✖');
+        const statusClass = isSuccess ? 'log-success' : (isSkipped ? '' : 'log-error');
+        const messageHtml = entry.message ? `<small>${entry.message}</small>` : '';
+        const errorHtml = entry.error ? `<small class="error">Error: ${entry.error}</small>` : '';
+
+        ui.logContainer.innerHTML += `
+            <div class="log-item">
+                <div class="log-icon ${statusClass}">${icon}</div>
+                <div class="log-text">
+                    <strong>${entry.step || 'Log'}: ${entry.status || ''}</strong>
+                    ${messageHtml}${errorHtml}
+                </div>
+            </div>`;
+    });
+}
+
+    function renderValidationResults(results) {
+        if (!ui.validationContainer || !results || !results.summary) {
+            if (ui.validationContainer) ui.validationContainer.classList.add('hidden');
+            console.warn('Validation results or container not found.');
+            return;
+        }
+
+        const tbody = ui.validationContainer.querySelector('tbody');
+        const summaryElement = ui.validationContainer.querySelector('.validation-summary');
+        if (!tbody || !summaryElement) {
+            console.warn('Entity validation table body or summary element not found.');
+            return;
+        }
+
+        // 1. Update the summary text
+        const summary = results.summary;
+        summaryElement.innerHTML = `
+            <p>
+                Total Entities Checked: <strong>${summary.total}</strong> | 
+                <span class="status-valid">Valid: ${summary.valid}</span> | 
+                <span class="status-invalid">Invalid: ${summary.invalid}</span>
+            </p>
+        `;
+
+        // 2. Collect all invalid entities
+        const invalidEntities = [
+            ...results.properties.filter(p => !p.valid),
+            ...results.pages.filter(p => !p.valid),
+            ...results.bus.filter(b => !b.valid)
+        ];
+
+        // 3. Populate the table body
+        if (invalidEntities.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" style="text-align:center; background: rgba(40, 167, 69, 0.05);">
+                        <span class="status-valid">🎉 All entities are valid!</span>
+                    </td>
+                </tr>
+            `;
+        } else {
+            const bodyHtml = invalidEntities
+                .sort((a, b) => a.entity_type.localeCompare(b.entity_type) || a.name.localeCompare(b.name))
+                .map(item => `
+                    <tr>
+                        <td>${item.entity_type}</td>
+                        <td>${item.name}</td>
+                        <td class="status-invalid">Invalid</td>
+                        <td>${item.messages ? item.messages.join('; ') : 'N/A'}</td>
+                        <td>${item.suggestions ? item.suggestions.join(', ') : 'None'}</td>
+                    </tr>
+                `).join('');
+            tbody.innerHTML = bodyHtml;
+        }
+
+        // 4. Show the container
+        ui.validationContainer.classList.remove('hidden');
+    }
+
+    function renderRevenueValidation(validationData) {
+        // Hide when there's no data
+        if (!validationData || !validationData.length) {
+            if (ui.revenueValidationContainer) ui.revenueValidationContainer.classList.add('hidden');
+            return;
+        }
+
+        if (!ui.revenueValidationContainer) {
+            console.warn('Revenue validation container not found');
+            return;
+        }
+
+        const tbody = ui.revenueValidationContainer.querySelector('tbody');
+        if (!tbody) {
+            console.warn('Revenue validation table body not found');
+            return;
+        }
+
+        tbody.innerHTML = validationData.map(item => {
+            const statusText = item.status || '';
+            const isOk = String(statusText).toLowerCase() === 'ok';
+            return `
+                <tr>
+                    <td>${item.file || 'N/A'}</td>
+                    <td>${item.price_type || 'N/A'}</td>
+                    <td>${item.total_impressions || 'N/A'}</td>
+                    <td>${item.total_revenue || 'N/A'}</td>
+                    <td class="${isOk ? 'status-valid' : 'status-invalid'}">${statusText}</td>
+                </tr>`;
+        }).join('');
+
+        ui.revenueValidationContainer.classList.remove('hidden');
+    }
+
+  </script>
+</body>
+</html>
